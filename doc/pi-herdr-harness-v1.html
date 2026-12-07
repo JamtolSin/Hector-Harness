@@ -166,11 +166,11 @@ git push → pi update</pre>
           <tr><td>pi + pi-herdr</td><td>코딩 에이전트. Harness 저장소를 pi 패키지로 설치해 쓴다. Claude · Codex · Gemini 모델을 골라 쓴다. 오케스트레이터 세션이 pi-herdr로 구현 · 리뷰 세션을 띄우고 결과를 받는다.</td></tr>
           <tr><td>Playwright</td><td>그 작업의 앱을 띄워 실제 브라우저에서 흐름을 돌리고, 실패하면 trace와 스크린샷을 남긴다.</td></tr>
           <tr><td>agents/</td><td>orchestrator · worker · reviewer 프롬프트. 각각 10줄 안팎.</td></tr>
-          <tr><td>models.md</td><td>역할마다 어떤 모델을 쓸지. 시작은 전부 Claude.</td></tr>
+          <tr><td>models.md</td><td>역할마다 어떤 모델을 쓸지. 구현은 astra, 나머지는 Claude.</td></tr>
           <tr><td>gates.md</td><td>게이트 4개(계획 · 머지 · 규칙 · 외부 행동)를 켜고 끄는 한 줄.</td></tr>
           <tr><td>task.md</td><td>작업 하나에 파일 하나. 할 일, 확인할 흐름, 결과, 검증한 커밋.</td></tr>
           <tr><td>runs/</td><td>실행마다 폴더 하나. 폴더 이름이 실행 ID이고, 결과와 증거가 들어 있다.</td></tr>
-          <tr><td>decisions.md</td><td>내가 정할 것만 한 줄씩. 오케스트레이터가 쓴다.</td></tr>
+          <tr><td>decisions.md</td><td>내가 정할 것만 한 줄씩. 오케스트레이터가 내 언어로 쉽게 쓴다.</td></tr>
           <tr><td>metrics.md</td><td>묶음마다 숫자 한 줄.</td></tr>
           <tr><td>retro.md</td><td>묶음 하나에 회고 하나. 출시 후 버그는 여기에 덧붙인다.</td></tr>
         </tbody>
@@ -194,7 +194,7 @@ git push → pi update</pre>
   (통과 · 실패 · 미검증 · 실행 불가 중 하나)
 - 리뷰: 통과
 - 검증한 커밋: a1b2c3d
-- 쓴 모델: 구현 Sonnet · 리뷰 Opus
+- 쓴 모델: 구현 gpt-6.2-astra · 리뷰 Opus
 - 증거: ~/harness-data/memo-app/runs/memo-save-03/</pre>
       <button class="copy" data-copy="task" type="button">양식 복사</button>
       <p class="foot">위 내용은 예시다. 회고 칸은 없다. 회고는 묶음 단위로 따로 쓴다.</p>
@@ -204,9 +204,10 @@ git push → pi update</pre>
       <h2>모델 고르는 기준은 models.md 한 곳에</h2>
 <pre id="models"># 모델 기준
 
-## 시작값 (전부 Claude)
-- 구현: Claude Sonnet
-- 어려운 구현: Claude Opus
+## 시작값
+- 오케스트레이터: Claude Opus
+- 구현: gpt-6.2-astra (항상 이 모델)
+- 어려운 구현: 2회 실패 뒤 decisions.md에서 내가 승인하면 Claude Opus로 새로 띄운다
 - 리뷰: Claude Opus, 새 세션
 
 ## 바꾸는 기준
@@ -228,10 +229,11 @@ You coordinate. You never edit code.
 2. Spawn a worker. Wait for its result.
 3. If the browser check fails, send it back. Max 2 retries.
 4. Spawn a fresh reviewer with the task, diff and results.
-5. Put anything I must decide in decisions.md.
+5. Put anything I must decide in decisions.md. If unclear, ask there instead of investigating.
 6. Report: what changed, what was checked, the commit.
 Records go to ~/harness-data/&lt;project&gt;/ only. Never to this package.
-Models: models.md. Gates: gates.md.</pre>
+Models: models.md. Gates: gates.md.
+Use English with agents. Ask and report to me in my language, in plain words.</pre>
       <button class="copy" data-copy="orch" type="button">양식 복사</button>
       <p class="foot">worker · reviewer도 같은 길이로 시작한다. 프롬프트는 회고에서 같은 문제가 반복될 때만 한 줄씩 늘린다.</p>
     </section>
@@ -309,7 +311,7 @@ plan: on · merge: on · rule: on · external: on
         <thead><tr><th>항목</th><th>PRD · 초안 v0.4</th><th>v1 최소 형태</th></tr></thead>
         <tbody>
           <tr><td>지시하는 쪽</td><td>pi 오케스트레이터 + pi-herdr</td><td>그대로. 프롬프트는 역할마다 10줄 안팎</td></tr>
-          <tr><td>에이전트</td><td>구현 pi · 리뷰 codex</td><td>pi 하나, 모델은 models.md (시작은 Claude)</td></tr>
+          <tr><td>에이전트</td><td>구현 pi · 리뷰 codex</td><td>pi 하나, 모델은 models.md (구현 astra · 리뷰 Claude)</td></tr>
           <tr><td>기록</td><td>카드 + runs/ + decisions.md + metrics</td><td>넷 다 둔다. task.md 외에는 한 줄씩 쌓는 목록</td></tr>
           <tr><td>회고</td><td>작업마다 (워커 초안 + 오케스트레이터 정리)</td><td>묶음마다 한 번, 상용 테스트 뒤 · 버그 수정은 그 회고에 덧붙임</td></tr>
           <tr><td>결과 종류</td><td>통과 · 실패 · 미검증 · 실행 불가</td><td>그대로 네 가지</td></tr>
