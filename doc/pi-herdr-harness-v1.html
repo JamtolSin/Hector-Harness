@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pi-herdr 하네스 v1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a one-page design note a single developer pins above the desk
+   IDEA an architect's sheet: one exact drawing of the loop, everything else ruled and quiet
+   PICTURE five stations in a row, the browser check in safety yellow, the retry loop under it
+   COLOUR white / black, concrete planes, safety yellow on the one step that matters; night #1a1a19
+   TYPE Hanken Grotesk + Noto Sans KR for Hangul
+   LAYOUT modest title top-left, drawing full width beneath; then ruled sections in two columns, one on phone */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#ececea);--mute:light-dark(#5b5b57,#a9a9a4);--plane:light-dark(#d8d8d4,#2b2b29);--rule:light-dark(#111111,#5a5a56);--hi:#ffe600}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "Hanken Grotesk","Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,4.4vw,48px);line-height:1.08;letter-spacing:-.02em;font-weight:700;margin:0 0 14px;text-wrap:balance}
+.lead{font-size:19px;max-width:44em;margin:0}
+.lead b{background:var(--hi);color:#111;padding:0 4px}
+.plane{background:var(--plane)}
+figure{margin:0}
+.loop{width:100%;height:auto;display:block;color:var(--ink)}
+.loop.v{display:none;max-width:420px;margin:0 auto}
+figcaption{color:var(--mute);font-size:14px;margin-top:14px;max-width:60em}
+h2{font-size:24px;line-height:1.2;letter-spacing:-.01em;margin:0 0 12px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px)}
+.sec{border-top:2px solid var(--rule);padding-top:16px}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;vertical-align:top;padding:10px 8px 10px 0;border-bottom:1px solid color-mix(in srgb,var(--rule) 30%,transparent)}
+th{font-size:14px;color:var(--mute);font-weight:500}
+td:first-child{font-weight:700;white-space:nowrap;padding-right:16px}
+.scroll{overflow-x:auto}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--plane);padding:16px;margin:0;font:14px/1.55 ui-monospace,Consolas,"Noto Sans KR",monospace;border-left:6px solid var(--hi)}
+ol,ul{margin:0;padding-left:1.2em}
+li{margin:6px 0}
+.check li{list-style:none;margin-left:-1.2em;padding-left:30px;position:relative}
+.check li::before{content:"";position:absolute;left:0;top:5px;width:18px;height:18px;border:2px solid var(--ink)}
+.later{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0}
+.later li{margin:0;padding:6px 12px;border:1px solid var(--rule);font-size:15px}
+.copy{font:500 15px/1 inherit;padding:12px 16px;min-height:44px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;margin-top:12px}
+.copy:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+.foot{color:var(--mute);font-size:14px}
+@media(max-width:700px){.loop.h{display:none}.loop.v{display:block}.grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:14px}td:first-child{white-space:normal}}
+</style>
+</head>
+<body>
+
+<header class="band">
+  <div class="wrap">
+    <h1>pi-herdr 하네스 v1: 가장 작은 뼈대</h1>
+    <p class="lead">AI가 “완료”라고 해도 <b>브라우저에서 확인한 증거</b>가 없으면 끝나지 않는다. 첫 버전은 이것 하나만 지킨다.</p>  </div>
+</header>
+
+<section class="band plane">
+  <div class="wrap">
+    <figure>
+      <svg class="loop h" viewBox="0 0 1000 330" role="img" aria-label="내가 pi 오케스트레이터에게 지시하면, 오케스트레이터가 pi-herdr로 구현 세션을 띄운다. 구현, 브라우저 확인, 리뷰 순서로 진행하고 오케스트레이터가 결과를 받아 나에게 보고한다. 확인이 실패하면 최대 2회 다시 구현한다.">
+        <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+        <g font-family="Hanken Grotesk, Noto Sans KR, sans-serif" text-anchor="middle" fill="currentColor">
+          <rect x="215" y="16" width="570" height="58" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="7 5"/>
+          <text x="500" y="44" font-size="20" font-weight="700">pi 오케스트레이터 + pi-herdr</text>
+          <text x="500" y="65" font-size="15">세션을 띄우고 · 결과를 받아 · 나에게 보고 (최소 프롬프트)</text>
+          <g stroke="currentColor" stroke-width="2" fill="none">
+            <rect x="15" y="130" width="170" height="84"/>
+            <rect x="215" y="130" width="170" height="84"/>
+            <rect x="615" y="130" width="170" height="84"/>
+            <rect x="815" y="130" width="170" height="84"/>
+          </g>
+          <rect x="415" y="130" width="170" height="84" fill="#ffe600" stroke="currentColor" stroke-width="2"/>
+          <text x="100" y="166" font-size="23" font-weight="700">나</text><text x="100" y="194" font-size="16">지시 + 확인할 흐름</text>
+          <text x="300" y="166" font-size="23" font-weight="700">pi 구현</text><text x="300" y="194" font-size="16">코드 + 테스트 작성</text>
+          <text x="500" y="166" font-size="23" font-weight="700" fill="#111">브라우저 확인</text><text x="500" y="194" font-size="16" fill="#111">Playwright</text>
+          <text x="700" y="166" font-size="23" font-weight="700">pi 리뷰</text><text x="700" y="194" font-size="16">새 세션 · 구현 모름</text>
+          <text x="900" y="166" font-size="23" font-weight="700">나</text><text x="900" y="194" font-size="16">보고 승인 · 머지</text>
+          <g stroke="currentColor" stroke-width="2" fill="none" marker-end="url(#ah)">
+            <path d="M100,130 V45 H212"/>
+            <line x1="300" y1="74" x2="300" y2="127"/>
+            <line x1="385" y1="172" x2="412" y2="172"/>
+            <line x1="585" y1="172" x2="612" y2="172"/>
+            <line x1="700" y1="130" x2="700" y2="77"/>
+            <path d="M785,45 H900 V127"/>
+            <path d="M480,214 C480,286 320,286 320,217"/>
+          </g>
+          <text x="108" y="100" font-size="15" text-anchor="start">지시</text>
+          <text x="308" y="106" font-size="15" text-anchor="start">띄움</text>
+          <text x="708" y="106" font-size="15" text-anchor="start">결과</text>
+          <text x="908" y="100" font-size="15" text-anchor="start">보고</text>
+          <text x="400" y="314" font-size="18">실패하면 고쳐서 다시 · 최대 2회</text>
+        </g>
+      </svg>
+      <svg class="loop v" viewBox="0 0 400 760" role="img" aria-label="나, pi 오케스트레이터, pi 구현, 브라우저 확인, pi 리뷰, 승인의 여섯 단계. 확인이 실패하면 최대 2회 다시 구현한다.">
+        <defs><marker id="av" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+        <g font-family="Hanken Grotesk, Noto Sans KR, sans-serif" text-anchor="middle" fill="currentColor">
+          <g stroke="currentColor" stroke-width="2" fill="none">
+            <rect x="110" y="20" width="180" height="66"/>
+            <rect x="110" y="140" width="180" height="66" stroke-dasharray="7 5"/>
+            <rect x="110" y="260" width="180" height="66"/>
+            <rect x="110" y="500" width="180" height="66"/>
+            <rect x="110" y="620" width="180" height="66"/>
+          </g>
+          <rect x="110" y="380" width="180" height="66" fill="#ffe600" stroke="currentColor" stroke-width="2"/>
+          <text x="200" y="49" font-size="17" font-weight="700">나</text><text x="200" y="71" font-size="13">지시 + 확인할 흐름</text>
+          <text x="200" y="169" font-size="17" font-weight="700">pi 오케스트레이터</text><text x="200" y="191" font-size="13">pi-herdr · 최소 프롬프트</text>
+          <text x="200" y="289" font-size="17" font-weight="700">pi 구현</text><text x="200" y="311" font-size="13">코드 + 테스트 작성</text>
+          <text x="200" y="409" font-size="17" font-weight="700" fill="#111">브라우저 확인</text><text x="200" y="431" font-size="13" fill="#111">Playwright</text>
+          <text x="200" y="529" font-size="17" font-weight="700">pi 리뷰</text><text x="200" y="551" font-size="13">새 세션 · 구현 모름</text>
+          <text x="200" y="649" font-size="17" font-weight="700">나</text><text x="200" y="671" font-size="13">보고 승인 · 머지</text>
+          <g stroke="currentColor" stroke-width="2" fill="none" marker-end="url(#av)">
+            <line x1="200" y1="86" x2="200" y2="137"/>
+            <line x1="200" y1="206" x2="200" y2="257"/>
+            <line x1="200" y1="326" x2="200" y2="377"/>
+            <line x1="200" y1="446" x2="200" y2="497"/>
+            <line x1="200" y1="566" x2="200" y2="617"/>
+            <path d="M110,413 C60,413 60,293 107,293"/>
+          </g>
+          <text x="40" y="358" font-size="12">다시</text><text x="40" y="374" font-size="12">×2</text>
+        </g>
+      </svg>
+      <figcaption>점선 칸이 오케스트레이터다. 내 지시를 task.md로 적어 계획 확인을 받은 뒤, pi-herdr로 구현 세션을 띄우고 확인·리뷰 결과를 받아 나에게 보고한다. 노란 칸(브라우저 확인)을 통과해야만 리뷰로 넘어가고, 실패하면 최대 두 번 다시 고친다. 세 번째 실패나 미검증·실행 불가는 통과가 아니라 decisions.md로 나에게 넘어온다. herdr는 이 pane들을 한 화면에 보여 준다. 회고는 이 루프 밖에서, 묶음이 끝나고 상용 테스트까지 마친 뒤 한 번 쓴다.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<main class="band">
+  <div class="wrap grid">
+
+    <section class="sec" style="grid-column:1/-1">
+      <h2>공개 하네스, 비공개 기록</h2>
+      <p>하네스는 공개 GitHub 저장소로 두고 pi 패키지로 설치한다. 실제 작업 기록은 공개 저장소에도, 코드 저장소에도 두지 않고 내 컴퓨터의 비공개 폴더에만 쌓는다.</p>
+      <div class="scroll"><table>
+        <thead><tr><th>장소</th><th>들어가는 것</th><th>들어가지 않는 것</th></tr></thead>
+        <tbody>
+          <tr><td>Harness (공개 GitHub)</td><td>agents/ 프롬프트 · models.md · gates.md · 빈 양식 · 스크립트</td><td>작업 · 결과 · 증거 · 결정 · 지표 · 회고, 프로젝트 이름과 경로</td></tr>
+          <tr><td>~/harness-data/&lt;프로젝트&gt;/ (비공개)</td><td>tasks/ · runs/ · decisions.md · metrics.md · retro/</td><td>공개 저장소 어디에도 올리지 않는다. 백업은 비공개 저장소로만</td></tr>
+          <tr><td>코드 저장소</td><td>tests/e2e/ · 이 앱의 AGENTS.md (실행 명령 · 포트 · 테스트 계정 준비 방법)</td><td>하네스 기록</td></tr>
+        </tbody>
+      </table></div>
+<pre id="install"># 설치 (한 번)
+pi install git:github.com/&lt;계정&gt;/Harness
+
+# 하네스를 고친 뒤
+git push → pi update</pre>
+      <ol>
+        <li><strong>기록 경로는 프롬프트에 박아 둔다.</strong> 오케스트레이터는 모든 기록을 ~/harness-data/&lt;프로젝트&gt;/에만 쓴다.</li>
+        <li><strong>Harness의 .gitignore가 안전망이다.</strong> tasks/ · runs/ · decisions.md · metrics.md · retro/ · test-results/ · playwright-report/ · .env*를 막아, 실수로 Harness 안에서 일해도 올라가지 않는다.</li>
+        <li><strong>회고에서 규칙을 올릴 때는 일반화한다.</strong> 프로젝트 이름 · 경로 · 주소 · 계정 · 고객 정보를 지운 문장만 Harness에 커밋하고, 리뷰 세션이 그걸 확인한다.</li>
+      </ol>
+      <p class="foot">pi 대화 기록은 원래 ~/.pi/agent/sessions/에 저장되므로 어느 저장소에도 들어가지 않는다.</p>
+    </section>
+
+    <section class="sec">
+      <h2>쓰는 것</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>부품</th><th>하는 일</th></tr></thead>
+        <tbody>
+          <tr><td>herdr</td><td>모든 세션 pane을 한 화면에 띄워 누가 일하고 누가 기다리는지 보여 준다. 이미 설치돼 있다.</td></tr>
+          <tr><td>pi + pi-herdr</td><td>코딩 에이전트. Harness 저장소를 pi 패키지로 설치해 쓴다. Claude · Codex · Gemini 모델을 골라 쓴다. 오케스트레이터 세션이 pi-herdr로 구현 · 리뷰 세션을 띄우고 결과를 받는다.</td></tr>
+          <tr><td>Playwright</td><td>그 작업의 앱을 띄워 실제 브라우저에서 흐름을 돌리고, 실패하면 trace와 스크린샷을 남긴다.</td></tr>
+          <tr><td>agents/</td><td>orchestrator · worker · reviewer 프롬프트. 각각 10줄 안팎.</td></tr>
+          <tr><td>models.md</td><td>역할마다 어떤 모델을 쓸지. 시작은 전부 Claude.</td></tr>
+          <tr><td>gates.md</td><td>게이트 4개(계획 · 머지 · 규칙 · 외부 행동)를 켜고 끄는 한 줄.</td></tr>
+          <tr><td>task.md</td><td>작업 하나에 파일 하나. 할 일, 확인할 흐름, 결과, 검증한 커밋.</td></tr>
+          <tr><td>runs/</td><td>실행마다 폴더 하나. 폴더 이름이 실행 ID이고, 결과와 증거가 들어 있다.</td></tr>
+          <tr><td>decisions.md</td><td>내가 정할 것만 한 줄씩. 오케스트레이터가 쓴다.</td></tr>
+          <tr><td>metrics.md</td><td>묶음마다 숫자 한 줄.</td></tr>
+          <tr><td>retro.md</td><td>묶음 하나에 회고 하나. 출시 후 버그는 여기에 덧붙인다.</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section class="sec">
+      <h2>작업 하나 = 파일 하나</h2>
+<pre id="task"># 메모 저장 기능
+묶음: 메모앱 v1
+
+## 할 일
+메모를 쓰고 저장할 수 있게 한다.
+
+## 확인할 흐름
+- 메모를 쓰고 저장하면, 새로고침 뒤에도 목록에 보인다
+- 빈 메모는 저장 버튼이 눌리지 않는다
+
+## 결과 (오케스트레이터가 채움)
+- 브라우저 확인: 통과 · 시도 2회
+  (통과 · 실패 · 미검증 · 실행 불가 중 하나)
+- 리뷰: 통과
+- 검증한 커밋: a1b2c3d
+- 쓴 모델: 구현 Sonnet · 리뷰 Opus
+- 증거: ~/harness-data/memo-app/runs/memo-save-03/</pre>
+      <button class="copy" data-copy="task" type="button">양식 복사</button>
+      <p class="foot">위 내용은 예시다. 회고 칸은 없다. 회고는 묶음 단위로 따로 쓴다.</p>
+    </section>
+
+    <section class="sec">
+      <h2>모델 고르는 기준은 models.md 한 곳에</h2>
+<pre id="models"># 모델 기준
+
+## 시작값 (전부 Claude)
+- 구현: Claude Sonnet
+- 어려운 구현: Claude Opus
+- 리뷰: Claude Opus, 새 세션
+
+## 바꾸는 기준
+- 같은 실수가 회고에서 반복 → 한 단계 위 모델
+- 쉬운 작업이 계속 한 번에 통과 → 한 단계 아래 모델
+- 리뷰가 놓친 버그가 나오면 → 리뷰를 다른 계열(Codex · Gemini)로 시험
+
+## 기록
+- 작업마다 task.md 결과에 쓴 모델을 남긴다</pre>
+      <button class="copy" data-copy="models" type="button">양식 복사</button>
+      <p class="foot">pi는 모델을 골라 쓰는 에이전트라서, 역할은 그대로 두고 이 파일만 고치면 모델이 바뀐다.</p>
+    </section>
+
+    <section class="sec">
+      <h2>오케스트레이터 프롬프트는 최소한으로</h2>
+<pre id="orch"># orchestrator (pi + pi-herdr)
+You coordinate. You never edit code.
+1. Write my request as tasks/&lt;name&gt;.md. Ask me to confirm the plan.
+2. Spawn a worker. Wait for its result.
+3. If the browser check fails, send it back. Max 2 retries.
+4. Spawn a fresh reviewer with the task, diff and results.
+5. Put anything I must decide in decisions.md.
+6. Report: what changed, what was checked, the commit.
+Records go to ~/harness-data/&lt;project&gt;/ only. Never to this package.
+Models: models.md. Gates: gates.md.</pre>
+      <button class="copy" data-copy="orch" type="button">양식 복사</button>
+      <p class="foot">worker · reviewer도 같은 길이로 시작한다. 프롬프트는 회고에서 같은 문제가 반복될 때만 한 줄씩 늘린다.</p>
+    </section>
+
+    <section class="sec">
+      <h2>규칙은 세 개만</h2>
+      <ol>
+        <li><strong>확인할 흐름을 먼저 적는다.</strong> “저장된다”가 아니라 “새로고침 뒤에도 보인다”처럼 눈으로 확인할 결과로 쓴다.</li>
+        <li><strong>못 돌렸으면 완료가 아니다.</strong> 아직 안 돌렸으면 “미검증”, 서버가 안 뜨거나 로그인이 막혔으면 “실행 불가”다. 둘 다 통과가 아니다.</li>
+        <li><strong>테스트를 약하게 고쳐서 통과시키지 않는다.</strong> 테스트 삭제나 기대값 변경은 리뷰 세션이 지적하고, 반영하려면 내가 승인한다.</li>
+      </ol>
+    </section>
+
+    <section class="sec">
+      <h2>끝났다고 부르는 조건</h2>
+      <p><strong>작업 하나</strong></p>
+      <ul class="check">
+        <li>확인할 흐름이 브라우저에서 모두 통과</li>
+        <li>리뷰 세션 통과</li>
+        <li>내가 보고 승인하고 머지</li>
+        <li>셋 다 같은 커밋 기준 (승인 뒤 코드가 바뀌면 다시)</li>
+      </ul>
+      <p><strong>묶음 하나</strong></p>
+      <ul class="check">
+        <li>묶음의 작업이 모두 끝남</li>
+        <li>실제 상용 환경에서 테스트</li>
+        <li>회고 작성</li>
+      </ul>
+      <p class="foot">합의한 흐름이 통과했다는 뜻이지, 테스트가 다루지 않은 기능이나 디자인까지 보장한다는 뜻은 아니다.</p>
+    </section>
+
+    <section class="sec">
+      <h2>회고는 묶음마다 한 번, 상용 테스트 뒤에</h2>
+      <p>작업마다 회고를 쓰면 컨텍스트만 쌓이고 같은 말이 반복된다. 묶음의 작업이 모두 끝나고 실제 상용 환경에서 테스트까지 마친 뒤에 한 번 쓴다.</p>
+<pre id="retro"># 회고: 메모앱 v1
+상용 테스트: 완료
+
+## 작업
+- memo-save · memo-edit · memo-delete
+
+## 막힌 것 · 내가 고쳐 준 것
+-
+
+## 다음 묶음에 미리 알려 줄 것
+-
+
+## 출시 후 발견한 버그 (생길 때마다 덧붙임)
+- 긴 메모 저장 실패 → fix-long-memo
+  - 왜 놓쳤나:
+  - 고친 것:</pre>
+      <button class="copy" data-copy="retro" type="button">양식 복사</button>
+      <p class="foot"><strong>나중에 버그를 고치면</strong> 새 회고를 만들지 않는다. 수정 작업의 task.md에 원래 묶음을 적고, 끝나면 그 묶음의 회고를 찾아 “출시 후 발견한 버그”에 덧붙인다.</p>
+    </section>
+
+    <section class="sec">
+      <h2>나머지 파일은 한 줄씩</h2>
+<pre id="small"># gates.md
+plan: on · merge: on · rule: on · external: on
+
+# decisions.md
+- [ ] memo-save · 계획 확인
+- [ ] memo-save · 머지 승인 (a1b2c3d)
+- [ ] 규칙 제안 · 빈 입력도 흐름에 넣기
+
+# metrics.md
+| 묶음 | 재발견 버그 | 내 검증 시간 | 헛멈춤 | 개입 |
+| 메모앱 v1 | 1 | 약 20분 | 0 | 3 |</pre>
+      <button class="copy" data-copy="small" type="button">양식 복사</button>
+      <p class="foot">위 내용은 예시다. 게이트는 처음엔 모두 켜고, 개입 숫자가 아니라 재발견 버그와 함께 보고 줄인다.</p>
+    </section>
+
+    <section class="sec" style="grid-column:1/-1">
+      <h2>PRD 항목은 전부, 가장 작은 형태로</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>항목</th><th>PRD · 초안 v0.4</th><th>v1 최소 형태</th></tr></thead>
+        <tbody>
+          <tr><td>지시하는 쪽</td><td>pi 오케스트레이터 + pi-herdr</td><td>그대로. 프롬프트는 역할마다 10줄 안팎</td></tr>
+          <tr><td>에이전트</td><td>구현 pi · 리뷰 codex</td><td>pi 하나, 모델은 models.md (시작은 Claude)</td></tr>
+          <tr><td>기록</td><td>카드 + runs/ + decisions.md + metrics</td><td>넷 다 둔다. task.md 외에는 한 줄씩 쌓는 목록</td></tr>
+          <tr><td>회고</td><td>작업마다 (워커 초안 + 오케스트레이터 정리)</td><td>묶음마다 한 번, 상용 테스트 뒤 · 버그 수정은 그 회고에 덧붙임</td></tr>
+          <tr><td>결과 종류</td><td>통과 · 실패 · 미검증 · 실행 불가</td><td>그대로 네 가지</td></tr>
+          <tr><td>게이트</td><td>계획 · 반영 · 규칙 승격 · 외부 행동</td><td>넷 다 켬. gates.md 한 줄, 요청은 decisions.md로</td></tr>
+          <tr><td>추적</td><td>SHA · 실행 ID · 작업 버전</td><td>task.md에 검증한 커밋 한 줄, runs/ 폴더 이름이 실행 ID</td></tr>
+          <tr><td>지표</td><td>세 가지 + 개입 집계</td><td>metrics.md에 묶음마다 한 줄 (재발견 버그 · 검증 시간 · 헛멈춤 · 개입)</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section class="sec" style="grid-column:1/-1">
+      <h2>불편해지면 그때 붙인다</h2>
+      <ul class="later">
+        <li>여러 작업 동시 진행</li>
+        <li>규칙 자동 제안</li>
+        <li>게이트 줄이기</li>
+        <li>컨텍스트 라우터</li>
+        <li>화면 기준 이미지 비교</li>
+        <li>PM · 보고판</li>
+        <li>스터디 노트 작업</li>
+      </ul>
+      <p class="foot">붙이는 기준은 회고다. 같은 불편이 회고에서 반복되면 그 블록을 붙인다.</p>
+    </section>
+
+  </div>
+</main>
+
+<script>
+{
+  for (const btn of document.querySelectorAll('[data-copy]')) {
+    const src = document.getElementById(btn.dataset.copy);
+    btn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(src.textContent);
+        btn.textContent = '복사됨';
+      } catch (e) {
+        btn.textContent = '복사할 수 없음 · 직접 선택해 주세요';
+      }
+      setTimeout(() => { btn.textContent = '양식 복사'; }, 2000);
+    });
+  }
+}
+</script>
+</body>
+</html>
