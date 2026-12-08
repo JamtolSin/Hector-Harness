@@ -17,6 +17,7 @@
 | [codebase-design](skills/codebase-design/SKILL.md) | 구상 | deep module 설계 용어(module, interface, seam, adapter)와 원칙, 인터페이스 대안 비교 (`tdd`가 참고) | "이 모듈의 인터페이스를 더 깊게 설계해줘" |
 | [tdd](skills/tdd/SKILL.md) | 구현 · 테스트&검증 | 공개 인터페이스를 검증하는 테스트를 먼저 작성하고 red-green 사이클로 기능 구현 또는 버그 수정 (인터페이스 설계는 `codebase-design` 참고) | "$tdd로 실패하는 테스트부터 작성해 이 버그를 고쳐줘" |
 | [ponytail](skills/ponytail/SKILL.md) | 구현 | 필요 없는 것은 만들지 않고 가장 작은 완전한 변경으로 구현. 답 끝에 빠뜨린 것과 위험을 한두 줄로 적음. 레벨 lite/full/ultra | "ponytail로 이거 구현해줘", "/ponytail ultra" |
+| [retro](skills/retro/SKILL.md) | 회고 | 세션의 실수를 Learned rules 한 줄로 제안하고, 30일 미사용 스킬과 30일 지난 Learned rules를 정리 후보로 제시. 승인한 것만 반영 (`harness` 스킬로 HARNESS를 찾고 삭제) | "회고하자", "retro 해줘" |
 
 ## lab/ (전역 아님: 시험 중이거나 프로젝트 전용)
 
