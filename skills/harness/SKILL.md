@@ -31,6 +31,8 @@ The result is HARNESS. Check that it contains `harness.mjs`.
 6. **Report:** the source, the files added, the script summary, and the next command (playground or promote).
 
 ## Playground
+Before setup, state whether it applies to one project, an empty sandbox, or all projects. If the conversation leaves the scope unclear, ask once; "all skills" alone does not mean "all projects". For use across all projects, use the existing Promote workflow.
+
 | Mode | Command | Then |
 |---|---|---|
 | Empty sandbox: only this skill (plus Claude Code built-ins). User skills and plugins are off; global rules in `~/.claude/CLAUDE.md` still load | `node <HARNESS>/harness.mjs sandbox <name>` | Tell the user to run the `cd … && claude --setting-sources project` it prints, in a **new** terminal. |
@@ -39,6 +41,7 @@ The result is HARNESS. Check that it contains `harness.mjs`.
 - The skill must be in `lab/`. To try a skill that is already global, it is already active, so no playground is needed.
 - The empty sandbox is Claude Code only. Codex has no flag that leaves out user skills, so offer the "current project" mode for Codex.
 - A running session does not pick up new skills. Always tell the user to start a new session.
+- Report link validation separately from skill discovery in a new session; do not claim the latter unless it was observed.
 
 ## Turn a playground off
 - Empty sandbox: `node <HARNESS>/harness.mjs unsandbox <name>`. This deletes the sandbox folder.
