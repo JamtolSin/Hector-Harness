@@ -4,6 +4,14 @@
 
 필요한 것: `git`, `node` (npm 패키지는 없음). Windows / macOS / Linux.
 
+## 철학
+
+- **가볍게**: 하네스가 쓰는 텍스트는 최소로 둔다 ([ponytail](https://github.com/dietrichgebert/ponytail) 기준). 매 세션 로드되는 `AGENTS.md`는 행동을 바꾸는 줄만 둔다. 외부 스킬은 원본 그대로 둔다.
+- **검증**: 사용자가 실제로 쓰는 경로를 끝까지 돌려야 done이다. 방법은 프로젝트마다 다르므로 각 프로젝트 `AGENTS.md`의 `E2E` 명령이 정한다.
+- **30일 정리**: 30일 동안 쓰이지 않은 스킬과 Learned rules는 지운다. 자동 삭제가 아니라 제안하고 승인한다.
+
+작업은 구상 → 구현 → 리뷰 → 테스트&검증 → 회고로 나누고, 스킬과 훅이 어느 단계에 속하는지는 [SKILL_LIST.md](SKILL_LIST.md)에 있다.
+
 ## 설치
 
 ```sh
