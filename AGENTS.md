@@ -14,3 +14,4 @@ Applies to every project. A project's own AGENTS.md is more specific and wins on
 ## Learned rules
 <!-- One line per past mistake that applies everywhere.
      Format: - YYYY-MM-DD: rule (what went wrong) -->
+- 2026-12-08: State the scope (project or global) when changing setup.

@@ -41,6 +41,18 @@ node Hector-Harness/harness.mjs uninstall
 
 손으로 할 때: `skills/<name>/SKILL.md`(front matter에 `name`, `description` 필수)를 만들거나 지운 뒤 `node harness.mjs`. `lab/example`이 템플릿이다.
 
+- 새 스킬은 `lab/`에서 시험한 뒤 `promote`로 전역에 올린다.
+- 예외: 외부 스킬은 ① 출처 링크를 커밋 SHA로 고정하고, ② 원본 LICENSE를 보존하고, ③ 모든 파일을 읽고 스크립트를 요약하고, ④ `SKILL_LIST.md` "출처"에 기록했다면 바로 `skills/`에 넣어도 된다.
+- 일부 프로젝트에서만 쓰는 스킬은 `lab/`에 `프로젝트 전용`으로 두고 `node harness.mjs try <name> <project>`로 링크한다. 그 프로젝트가 git이면 `.claude/skills/`, `.agents/skills/`를 `.gitignore`에 넣는다 (링크가 이 PC의 절대경로를 가리킨다).
+
+## 테스트
+
+```sh
+node --test
+```
+
+임시 홈(`--home`)에서 sync와 `try`/`untry`를 돌려 링크를 확인하고, `SKILL_LIST.md` 표가 `skills/`, `lab/` 폴더와 일치하는지 본다. 실제 홈은 건드리지 않는다.
+
 ## 프로젝트 규칙 템플릿
 
 ```sh
