@@ -27,7 +27,7 @@ node Hector-Harness/harness.mjs
 node Hector-Harness/harness.mjs uninstall
 ```
 
-링크, import 줄, Codex 사본, 하네스 훅이 제거된다 (내 훅과 설정은 유지). 남는 것은 `settings.json.bak` 백업과 빈 `skills` 폴더뿐이다. 그 다음 레포 폴더를 지우면 끝.
+링크, import 줄, Codex 사본, 하네스 훅이 제거된다 (내 훅과 설정은 유지). 남는 것은 `settings.json.bak` 백업, 빈 `skills` 폴더, 스킬 사용 기록 `~/.hector/last-used.json`뿐이다. 그 다음 레포 폴더를 지우면 끝.
 
 ## sync가 하는 일
 
@@ -37,6 +37,7 @@ node Hector-Harness/harness.mjs uninstall
 | `AGENTS.md` (전역 규칙)                   | Claude: `~/.claude/CLAUDE.md`에 import 한 줄 · Codex: `~/.codex/AGENTS.md`에 생성된 사본 (직접 수정 금지) |
 | `adapters/claude/settings.json`의 `hooks` | `~/.claude/settings.json`에 병합. 내가 따로 넣은 훅은 유지된다 (백업: `settings.json.bak`)                |
 
+- 훅 `hooks/usage.mjs`가 스킬을 쓴 날(Skill 도구 또는 `/이름`)을 `~/.hector/last-used.json`에 적는다. sync 끝에 30일 동안 안 쓴 스킬을 한 줄로 알린다 (기준: 마지막 사용일과 git에 추가된 날 중 늦은 날). Claude Code에서 쓴 것만 기록된다.
 - 링크라서 기존 스킬을 고치면 바로 반영된다.
 - 이 레포에서 `git pull`/`checkout`을 하면 자동으로 sync가 돈다 (`.githooks`). 새 스킬은 링크되고, 지운 스킬은 링크가 정리된다.
 - 이미 있는 실제 폴더나 다른 곳을 가리키는 링크는 건드리지 않고 경고만 한다.

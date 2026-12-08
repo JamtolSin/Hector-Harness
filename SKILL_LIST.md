@@ -4,7 +4,7 @@
 
 ## skills/ (전역: 모든 에이전트에 링크됨)
 
-단계: 구상 → 구현 → 리뷰 → 테스트&검증 → 회고. 훅: 구현에 `hooks/format.mjs`(작성한 파일 포맷), 이 레포의 테스트&검증에 `.githooks/pre-commit`(`node --test`).
+단계: 구상 → 구현 → 리뷰 → 테스트&검증 → 회고. 훅: 구현에 `hooks/format.mjs`(작성한 파일 포맷), 이 레포의 테스트&검증에 `.githooks/pre-commit`(`node --test`), 회고에 `hooks/usage.mjs`(스킬 사용일 기록).
 
 | 스킬 | 단계 | 하는 일 | 이렇게 시키면 됨 |
 |---|---|---|---|
@@ -53,4 +53,5 @@
 | `node harness.mjs try <name> [project]` | 그 프로젝트에만 링크 (기본: 현재 폴더) |
 | `node harness.mjs untry <name> [project]` | 링크만 제거 |
 | `node harness.mjs promote <name>` | `lab/` → `skills/`, 전역 링크 |
+| `node harness.mjs unused` | 30일 동안 안 쓴 스킬 목록 (`skills/`, `lab/`) |
 | `node harness.mjs remove <name>` | `skills/` 또는 `lab/`에서 삭제 + 링크 정리 |

@@ -112,3 +112,20 @@ test("every skill a skill depends on is installed where that skill can reach it"
     }
   assert.deepEqual(missing, []);
 });
+
+test("usage hook records harness skills, and unused lists skills idle for 30 days", (t) => {
+  const home = tmp(t);
+  const env = { ...process.env, HOME: home, USERPROFILE: home };
+  const hook = (input, day) =>
+    execFileSync(process.execPath, [path.join(REPO, "hooks", "usage.mjs")], { input: JSON.stringify(input), env: { ...env, HECTOR_TODAY: day }, encoding: "utf8" });
+  assert.equal(hook({ tool_input: { skill: "tdd" } }, "2099-01-01"), "", "the hook must print nothing");
+  hook({ prompt: "/grilling plan this" }, "2099-01-20");
+  hook({ prompt: "/clear" }, "2099-01-20");
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(home, ".hector", "last-used.json"), "utf8")), { tdd: "2099-01-01", grilling: "2099-01-20" });
+
+  const unused = execFileSync(process.execPath, [HARNESS, "unused", "--home", home], { env: { ...env, HECTOR_TODAY: "2099-02-05" }, encoding: "utf8" });
+  const idle = unused.split(/\r?\n/).filter((l) => l && l !== "Done.");
+  assert.ok(idle.includes("tdd"), "used 35 days ago");
+  assert.ok(!idle.includes("grilling"), "used 16 days ago");
+  assert.ok(idle.includes("code-review") && !idle.includes("example"));
+});
