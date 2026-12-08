@@ -16,6 +16,7 @@
 | [code-review](skills/code-review/SKILL.md) | 리뷰 | 기준 커밋 이후 변경을 Standards(레포 코딩 규칙)·Spec(이슈·스펙) 두 축으로 하위 에이전트가 따로 리뷰 (`tdd`가 참고). Claude Code 내장 `/code-review`와 이름이 같다 | "main 이후 변경을 code-review해줘" |
 | [codebase-design](skills/codebase-design/SKILL.md) | 구상 | deep module 설계 용어(module, interface, seam, adapter)와 원칙, 인터페이스 대안 비교 (`tdd`가 참고) | "이 모듈의 인터페이스를 더 깊게 설계해줘" |
 | [tdd](skills/tdd/SKILL.md) | 구현 · 테스트&검증 | 공개 인터페이스를 검증하는 테스트를 먼저 작성하고 red-green 사이클로 기능 구현 또는 버그 수정 (인터페이스 설계는 `codebase-design` 참고) | "$tdd로 실패하는 테스트부터 작성해 이 버그를 고쳐줘" |
+| [ponytail](skills/ponytail/SKILL.md) | 구현 | 필요 없는 것은 만들지 않고 가장 작은 완전한 변경으로 구현. 답 끝에 빠뜨린 것과 위험을 한두 줄로 적음. 레벨 lite/full/ultra | "ponytail로 이거 구현해줘", "/ponytail ultra" |
 
 ## lab/ (전역 아님: 시험 중이거나 프로젝트 전용)
 
@@ -37,6 +38,7 @@
 외부 스킬은 각 폴더에 원본 MIT LICENSE를 보존한다. 업스트림을 갱신할 때는 `harness` 스킬로 다시 추가하고 아래 SHA를 고친다.
 
 - `defuddle`, `json-canvas`, `knap`, `obsidian-bases`, `obsidian-cli`, `obsidian-headless`, `obsidian-markdown` (Steph Ango): [obsidianmd/obsidian-skills@9c9560a](https://github.com/obsidianmd/obsidian-skills/tree/9c9560a870fd490b0e1a847f2c8401a50e2d931d/plugins/obsidian/skills)
+- `ponytail` (DietrichGebert): [dietrichgebert/ponytail@ebd8654](https://github.com/dietrichgebert/ponytail/tree/ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10/skills/ponytail). 핵심 스킬만 가져왔다 (`ponytail-audit` 등 부가 스킬과 훅은 제외).
 - `grilling`, `domain-modeling`, `grill-me`, `grill-with-docs`, `tdd`, `codebase-design`, `code-review` (Matt Pocock): [mattpocock/skills@9169c92](https://github.com/mattpocock/skills/tree/9169c92c5e536f285f006f878095963b4afc675e/skills)
 - 수정본: 업스트림을 갱신하면 이 수정을 다시 적용한다.
   - `grill-me`, `grill-with-docs`, `tdd`: 다른 스킬을 부르는 문장을 에이전트 중립으로 바꿨다 (Skill 도구가 없는 에이전트는 `../<skill>/SKILL.md`를 읽는다).
