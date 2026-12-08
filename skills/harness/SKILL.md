@@ -1,0 +1,60 @@
+---
+name: harness
+description: Manage Hector-Harness skills. Use when the user wants to add a skill from a git link or a SKILL.md file, try a skill in a playground (an empty sandbox, or the current project), turn a playground off, promote a skill, or remove a skill.
+---
+
+# Hector-Harness skill manager
+
+Every action goes through `node <HARNESS>/harness.mjs`. Never create or delete links by hand.
+
+## Find HARNESS
+This skill is usually loaded through a link, so its folder path points into `~/.claude/skills`, not into the harness. Resolve the real path:
+```sh
+node -p "require('path').resolve(require('fs').realpathSync('<this skill folder>'), '../..')"
+```
+The result is HARNESS. Check that it contains `harness.mjs`.
+
+## Add a skill (git link or SKILL.md)
+1. **Get the source.**
+   - git link: `git clone --depth 1 <url> <temp dir>`. If the link points to a subfolder (`/tree/<branch>/<path>`), use only that folder.
+   - pasted or attached SKILL.md: use it as is.
+2. **Read every file before you add it.** Summarize what any script does, in 1–2 lines each. If a script sends data to the network, deletes files, or reads secrets, stop and ask the user.
+3. **Convert it to this repo's format:**
+   - Folder: `lab/<name>/`. `<name>` is kebab-case and the same as the front matter `name`.
+   - Front matter: `name` and `description` are required. The description says what the skill does and when to use it, in one or two sentences.
+   - Keep other front matter fields (`allowed-tools` and the like). Agents that do not know them ignore them.
+   - Copy only the files the skill references (`scripts/`, `references/`, `assets/`). Leave out the repo's README, LICENSE, CI and tests. Keep LICENSE if the license requires it.
+   - In the body, change absolute paths and paths specific to one installer into paths relative to the skill folder.
+   - If the source already has several skills, add only the ones the user asked for, one folder each.
+4. **Put it in `lab/` by default** (playground first). Put it straight into `skills/` only if the user says so. In that case run `node <HARNESS>/harness.mjs` afterwards.
+5. If the name already exists in `skills/` or `lab/`, ask the user: overwrite, or use a new name.
+6. **Report:** the source, the files added, the script summary, and the next command (playground or promote).
+
+## Playground
+| Mode | Command | Then |
+|---|---|---|
+| Empty sandbox: only this skill (plus Claude Code built-ins). User skills and plugins are off; global rules in `~/.claude/CLAUDE.md` still load | `node <HARNESS>/harness.mjs sandbox <name>` | Tell the user to run the `cd … && claude --setting-sources project` it prints, in a **new** terminal. |
+| Current project + this skill | `node <HARNESS>/harness.mjs try <name> <project>` (default: the current folder) | Start a new session in that project. |
+
+- The skill must be in `lab/`. To try a skill that is already global, it is already active, so no playground is needed.
+- The empty sandbox is Claude Code only. Codex has no flag that leaves out user skills, so offer the "current project" mode for Codex.
+- A running session does not pick up new skills. Always tell the user to start a new session.
+
+## Turn a playground off
+- Empty sandbox: `node <HARNESS>/harness.mjs unsandbox <name>`. This deletes the sandbox folder.
+- Project: `node <HARNESS>/harness.mjs untry <name> <project>`. This removes the links only; the files in `lab/` stay.
+
+## Promote
+`node <HARNESS>/harness.mjs promote <name>` moves `lab/<name>` to `skills/<name>` and links it into every agent. Turn off its playgrounds first.
+
+## Remove a skill
+1. Confirm the name with the user. Deleting is permanent unless the skill was committed to git.
+2. If the skill was tried in projects, run `untry` for each of those projects first.
+3. `node <HARNESS>/harness.mjs remove <name>`. This deletes it from `skills/` or `lab/`, removes its sandbox and cleans up the global links.
+
+## Keep SKILL_LIST.md current
+After add, promote or remove, update the row in `<HARNESS>/SKILL_LIST.md`: the `skills/` or `lab/` table, one row per skill, with what it does and an example request.
+
+## Rules
+- Do not edit `harness.mjs` or the files outside the harness that it manages (`~/.claude/skills`, `~/.codex/AGENTS.md`, `settings.json`).
+- Do not commit. Show the `git status` of HARNESS and let the user decide.

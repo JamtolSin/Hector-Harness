@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Hector-Harness: one source of truth for skills, global rules and hooks. See README.md.
-// Usage: node harness.mjs [sync|init <path>|try <name> [path]|untry <name> [path]|promote <name>|uninstall] [--home <dir>] [--quiet]
+// Usage: node harness.mjs [sync | init <path> | try|untry <name> [path] | sandbox|unsandbox <name> | promote|remove <name> | uninstall] [--home <dir>] [--quiet]
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -23,6 +23,7 @@ const homeOpt = opt("--home");
 const HOME = path.resolve(homeOpt || os.homedir());
 const TEST = !!homeOpt;
 const [cmd = "sync", arg1, arg2] = argv;
+if (/[$%]HOME|%USERPROFILE%/i.test(HARNESS)) { console.error(`ERROR ${HARNESS}: the shell did not expand a variable in the clone path. Clone again with a plain path.`); process.exit(1); }
 
 const log = (m) => { if (!QUIET) console.log(m); };
 const step = (m) => log("  " + m);
@@ -171,6 +172,8 @@ function need(name, dir) {
   return p;
 }
 const projectTargets = (proj, name) => [".claude", ".agents"].map((d) => path.join(path.resolve(proj || "."), d, "skills", name));
+// empty sandbox: outside any repo, so no project AGENTS.md/CLAUDE.md is picked up from parent folders
+const sandboxDir = (name) => path.join(os.tmpdir(), "hector-sandbox", name);
 
 function sync() { if (TEST) log(`TEST MODE: home = ${HOME}`); syncSkills(); syncRules(); setHooks(true); gitHooks(true); }
 
@@ -195,6 +198,30 @@ const commands = {
   untry() {
     if (!arg1) throw new Error("usage: node harness.mjs untry <skill-name> [project]");
     for (const at of projectTargets(arg2, arg1)) { const x = linkTarget(at); if (x && under(x, HARNESS)) unlink(at); }
+  },
+  sandbox() {
+    const src = need(arg1, LAB);
+    const dir = sandboxDir(arg1);
+    for (const at of projectTargets(dir, arg1)) link(src, at);
+    log(`Empty sandbox ready. Start Claude Code with only this skill (user skills and plugins are off; global rules in ~/.claude/CLAUDE.md still load):`);
+    log(`  cd "${dir}"`);
+    log(`  claude --setting-sources project`);
+    log(`Remove with: node harness.mjs unsandbox ${arg1}`);
+  },
+  unsandbox() {
+    if (!arg1) throw new Error("usage: node harness.mjs unsandbox <skill-name>");
+    const dir = sandboxDir(arg1);
+    for (const at of projectTargets(dir, arg1)) { const x = linkTarget(at); if (x && under(x, HARNESS)) unlink(at); }
+    if (fs.existsSync(dir)) { fs.rmSync(dir, { recursive: true, force: true }); step(`removed ${dir}`); }
+  },
+  remove() {
+    if (!arg1) throw new Error("usage: node harness.mjs remove <skill-name>");
+    const p = [path.join(SKILLS, arg1), path.join(LAB, arg1)].find((d) => fs.existsSync(d));
+    if (!p) throw new Error(`no skill '${arg1}' in skills/ or lab/`);
+    commands.unsandbox();
+    fs.rmSync(p, { recursive: true, force: true });
+    step(`deleted ${path.relative(HARNESS, p)}`);
+    sync(); // prunes the global links
   },
   promote() {
     const src = need(arg1, LAB);
