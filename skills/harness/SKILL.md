@@ -26,7 +26,13 @@ The result is HARNESS. Check that it contains `harness.mjs`.
    - Copy only the files the skill references (`scripts/`, `references/`, `assets/`). Leave out the repo's README, LICENSE, CI and tests. Keep LICENSE if the license requires it.
    - In the body, change absolute paths and paths specific to one installer into paths relative to the skill folder.
    - If the source already has several skills, add only the ones the user asked for, one folder each.
-4. **Put it in `lab/` by default** (playground first). Put it straight into `skills/` only if the user says so. In that case run `node <HARNESS>/harness.mjs` afterwards.
+4. **Put it in `lab/` by default** (playground first). Put it straight into `skills/` only if the user says so, and only when all of these hold:
+   - the source link is pinned to a commit SHA (not a branch);
+   - the upstream LICENSE is kept in the skill folder;
+   - you read every file and summarized the scripts (step 2);
+   - the source and SHA are recorded under "출처" in `SKILL_LIST.md`.
+
+   Then run `node <HARNESS>/harness.mjs`. If any condition fails, use `lab/`.
 5. If the name already exists in `skills/` or `lab/`, ask the user: overwrite, or use a new name.
 6. **Report:** the source, the files added, the script summary, and the next command (playground or promote).
 
@@ -38,8 +44,11 @@ Before setup, state whether it applies to one project, an empty sandbox, or all 
 | Empty sandbox: only this skill (plus Claude Code built-ins). User skills and plugins are off; global rules in `~/.claude/CLAUDE.md` still load | `node <HARNESS>/harness.mjs sandbox <name>` | Tell the user to run the `cd … && claude --setting-sources project` it prints, in a **new** terminal. |
 | Current project + this skill | `node <HARNESS>/harness.mjs try <name> <project>` (default: the current folder) | Start a new session in that project. |
 
+The same `try` also links a "프로젝트 전용" skill (see `SKILL_LIST.md`) into the projects that need it. `try` takes one skill; for a group ("the obsidian skills"), run it once per skill.
+
 - The skill must be in `lab/`. To try a skill that is already global, it is already active, so no playground is needed.
 - The empty sandbox is Claude Code only. Codex has no flag that leaves out user skills, so offer the "current project" mode for Codex.
+- `try` makes links to this machine's absolute paths in `<project>/.claude/skills/` and `<project>/.agents/skills/`. If the project is a git repo, ask whether to add those two folders to its `.gitignore`; on another machine the links would be broken.
 - A running session does not pick up new skills. Always tell the user to start a new session.
 - Report link validation separately from skill discovery in a new session; do not claim the latter unless it was observed.
 
@@ -56,7 +65,7 @@ Before setup, state whether it applies to one project, an empty sandbox, or all 
 3. `node <HARNESS>/harness.mjs remove <name>`. This deletes it from `skills/` or `lab/`, removes its sandbox and cleans up the global links.
 
 ## Keep SKILL_LIST.md current
-After add, promote or remove, update the row in `<HARNESS>/SKILL_LIST.md`: the `skills/` or `lab/` table, one row per skill, with what it does and an example request.
+After add, promote or remove, update the row in `<HARNESS>/SKILL_LIST.md`: the `skills/` or `lab/` table, one row per skill, with what it does and an example request (in `lab/`, its status instead). For an external skill, also update "출처". Then run `node --test` in HARNESS: it checks that the tables match the folders.
 
 ## Rules
 - Do not edit `harness.mjs` or the files outside the harness that it manages (`~/.claude/skills`, `~/.codex/AGENTS.md`, `settings.json`).

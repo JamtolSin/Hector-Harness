@@ -7,13 +7,35 @@
 | 스킬 | 하는 일 | 이렇게 시키면 됨 |
 |---|---|---|
 | [harness](skills/harness/SKILL.md) | 스킬 추가, playground, 승격, 삭제 | "이 스킬 추가해줘 <git 링크 / SKILL.md>", "my-skill 빈 sandbox에서 테스트", "my-skill 이 프로젝트에서 테스트", "playground 해제", "my-skill 승격", "my-skill 삭제" |
+| [grill-me](skills/grill-me/SKILL.md) | 질문으로 계획·설계를 구체화 (`grilling` 스킬 필요) | "$grill-me로 이 설계를 검토해줘" |
+| [grill-with-docs](skills/grill-with-docs/SKILL.md) | 질문으로 설계를 구체화하며 ADR·용어집 작성 (`grilling`, `domain-modeling` 스킬 필요) | "$grill-with-docs로 설계를 검토하고 문서화해줘" |
+| [grilling](skills/grilling/SKILL.md) | 계획을 결정 트리로 나눠 라운드마다 질문하고 추천 답을 제시 (`grill-me`, `grill-with-docs`가 호출) | "이 계획을 grilling해줘" |
+| [domain-modeling](skills/domain-modeling/SKILL.md) | 용어를 다듬어 `GLOSSARY.md`에 바로 기록하고, 필요할 때만 ADR 작성 (`grill-with-docs`가 호출) | "이 용어들을 GLOSSARY.md에 정리해줘" |
+| [tdd](skills/tdd/SKILL.md) | 공개 인터페이스를 검증하는 테스트를 먼저 작성하고 red-green 사이클로 기능 구현 또는 버그 수정 | "$tdd로 실패하는 테스트부터 작성해 이 버그를 고쳐줘" |
 
-## lab/ (playground: 전역 아님)
+## lab/ (전역 아님: 시험 중이거나 프로젝트 전용)
+
+`프로젝트 전용`은 시험이 끝났지만 일부 프로젝트에서만 쓰는 스킬이다. 필요한 프로젝트에 `node harness.mjs try <name> <project>`로 링크한다 ("obsidian 스킬들 이 vault에 링크해줘"라고 시키면 `harness` 스킬이 반복 실행한다).
 
 | 스킬 | 하는 일 | 상태 |
 |---|---|---|
 | [example](lab/example/SKILL.md) | 새 스킬 템플릿 | 템플릿 |
-| [tdd](lab/tdd/SKILL.md) | 공개 인터페이스를 검증하는 테스트를 먼저 작성하고 red-green 사이클로 기능 구현 또는 버그 수정 | “$tdd로 실패하는 테스트부터 작성해 이 버그를 고쳐줘” |
+| [defuddle](lab/defuddle/SKILL.md) | 웹 페이지에서 본문 Markdown 추출 (Defuddle CLI) | 프로젝트 전용 |
+| [json-canvas](lab/json-canvas/SKILL.md) | Obsidian Canvas의 노드·연결·그룹 생성 및 편집 | 프로젝트 전용 |
+| [knap](lab/knap/SKILL.md) | 템플릿과 JSON·CSV 데이터로 Markdown 생성 (Knap CLI) | 프로젝트 전용 |
+| [obsidian-bases](lab/obsidian-bases/SKILL.md) | Bases의 뷰·필터·수식·요약 작성 | 프로젝트 전용 |
+| [obsidian-cli](lab/obsidian-cli/SKILL.md) | 실행 중인 Obsidian의 노트·작업 관리와 플러그인 디버깅 | 프로젝트 전용 |
+| [obsidian-headless](lab/obsidian-headless/SKILL.md) | 데스크톱 앱 없이 CLI로 Sync·Publish 관리 | 프로젝트 전용 |
+| [obsidian-markdown](lab/obsidian-markdown/SKILL.md) | 위키링크·임베드·콜아웃·속성을 포함한 노트 작성 | 프로젝트 전용 |
+
+## 출처
+
+외부 스킬은 각 폴더에 원본 MIT LICENSE를 보존한다. 업스트림을 갱신할 때는 `harness` 스킬로 다시 추가하고 아래 SHA를 고친다.
+
+- `defuddle`, `json-canvas`, `knap`, `obsidian-bases`, `obsidian-cli`, `obsidian-headless`, `obsidian-markdown` (Steph Ango): [obsidianmd/obsidian-skills@9c9560a](https://github.com/obsidianmd/obsidian-skills/tree/9c9560a870fd490b0e1a847f2c8401a50e2d931d/plugins/obsidian/skills)
+- `grilling`, `domain-modeling` (Matt Pocock): [mattpocock/skills@9169c92](https://github.com/mattpocock/skills/tree/9169c92c5e536f285f006f878095963b4afc675e/skills)
+- `grill-me`, `grill-with-docs`, `tdd` (Matt Pocock): [mattpocock/skills](https://github.com/mattpocock/skills) (SHA 미기록)
+- 수정본: `grill-me`, `grill-with-docs`는 본문을 에이전트 중립으로 바꿨다 (Skill 도구가 없는 에이전트는 `../<skill>/SKILL.md`를 읽는다). 업스트림을 갱신하면 이 수정을 다시 적용한다.
 
 ## `harness` 스킬이 쓰는 명령
 
