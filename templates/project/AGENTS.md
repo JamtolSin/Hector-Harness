@@ -9,6 +9,7 @@
 - Build: `...`
 - Test (all): `...`
 - Test (one): `...`
+- E2E (user path): `...`
 - Lint / format: `...`
 
 ## Structure
