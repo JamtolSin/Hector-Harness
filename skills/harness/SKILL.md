@@ -19,12 +19,14 @@ The result is HARNESS. Check that it contains `harness.mjs`.
    - git link: `git clone --depth 1 <url> <temp dir>`. If the link points to a subfolder (`/tree/<branch>/<path>`), use only that folder.
    - pasted or attached SKILL.md: use it as is.
 2. **Read every file before you add it.** Summarize what any script does, in 1–2 lines each. If a script sends data to the network, deletes files, or reads secrets, stop and ask the user.
+   **Find what it depends on.** Look for other skills it names: "the `<name>` skill", "the `<a>` and `<b>` skills", "Skill tool with \"<name>\"", `../<name>/SKILL.md`, a `/<name>` command. For each one not already in `skills/` (or, for a `lab/` skill, in `lab/`), ask the user whether to add it from the same source and SHA. Do the same for each one you add. Also note any CLI it needs installed (`npm i …` and the like).
 3. **Convert it to this repo's format:**
    - Folder: `lab/<name>/`. `<name>` is kebab-case and the same as the front matter `name`.
    - Front matter: `name` and `description` are required. The description says what the skill does and when to use it, in one or two sentences.
    - Keep other front matter fields (`allowed-tools` and the like). Agents that do not know them ignore them.
    - Copy only the files the skill references (`scripts/`, `references/`, `assets/`). Leave out the repo's README, LICENSE, CI and tests. Keep LICENSE if the license requires it.
    - In the body, change absolute paths and paths specific to one installer into paths relative to the skill folder.
+   - Where the body tells the agent to call another skill through the Skill tool, make it agent-neutral: "load the `<name>` skill (if your agent has no skill tool, read `../<name>/SKILL.md`)". Record the change under "수정본" in `SKILL_LIST.md`.
    - If the source already has several skills, add only the ones the user asked for, one folder each.
 4. **Put it in `lab/` by default** (playground first). Put it straight into `skills/` only if the user says so, and only when all of these hold:
    - the source link is pinned to a commit SHA (not a branch);
@@ -34,7 +36,7 @@ The result is HARNESS. Check that it contains `harness.mjs`.
 
    Then run `node <HARNESS>/harness.mjs`. If any condition fails, use `lab/`.
 5. If the name already exists in `skills/` or `lab/`, ask the user: overwrite, or use a new name.
-6. **Report:** the source, the files added, the script summary, and the next command (playground or promote).
+6. **Report:** the source, the files added, the script summary, the skills it depends on (added or still missing), the CLIs it needs, and the next command (playground or promote). Run `node --test` in HARNESS; it fails while a dependency is missing.
 
 ## Playground
 Before setup, state whether it applies to one project, an empty sandbox, or all projects. If the conversation leaves the scope unclear, ask once; "all skills" alone does not mean "all projects". For use across all projects, use the existing Promote workflow.

@@ -20,13 +20,13 @@ const run = (...args) => execFileSync(process.execPath, [HARNESS, ...args, "--qu
 const isLink = (p) => { try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; } };
 const links = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => isLink(path.join(dir, n))).sort() : []);
 
-const GLOBAL = ["domain-modeling", "grill-me", "grill-with-docs", "grilling", "harness", "tdd"];
+const skillDirs = (folder) => fs.readdirSync(path.join(REPO, folder), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
 
 test("sync links exactly the global skills into every agent", (t) => {
   const home = tmp(t);
   run("sync", "--home", home);
   for (const agent of [".claude", ".agents"])
-    assert.deepEqual(links(path.join(home, agent, "skills")), GLOBAL, agent);
+    assert.deepEqual(links(path.join(home, agent, "skills")), skillDirs("skills"), agent);
 });
 
 const PROJECT_ONLY = ["defuddle", "json-canvas", "knap", "obsidian-bases", "obsidian-cli", "obsidian-headless", "obsidian-markdown"];
@@ -69,7 +69,46 @@ test("SKILL_LIST.md lists every skill folder in one unbroken table per folder", 
       assert.equal(href, `${folder}/${name}/SKILL.md`, name);
       assert.ok(fs.existsSync(path.join(REPO, href)), href);
     }
-    const onDisk = fs.readdirSync(path.join(REPO, folder), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
-    assert.deepEqual(listed.map((m) => m[1]).sort(), onDisk, folder);
+    assert.deepEqual(listed.map((m) => m[1]).sort(), skillDirs(folder), folder);
   }
+});
+
+test("every external skill names its source at a pinned commit", () => {
+  const doc = fs.readFileSync(path.join(REPO, "SKILL_LIST.md"), "utf8");
+  const sources = doc.slice(doc.indexOf("## 출처")).split(/\r?\n/).filter((l) => l.startsWith("- "));
+  for (const folder of ["skills", "lab"])
+    for (const name of skillDirs(folder).filter((n) => fs.existsSync(path.join(REPO, folder, n, "LICENSE")))) {
+      const line = sources.find((l) => l.split(/[:(]/)[0].includes(`\`${name}\``));
+      assert.ok(line, `${name}: not listed under 출처`);
+      assert.match(line, /\/(tree|blob)\/[0-9a-f]{40}\//, `${name}: source link is not pinned to a commit SHA`);
+    }
+});
+
+// Every way a SKILL.md names another skill it depends on.
+const skillRefs = (body) => {
+  const names = new Set();
+  const add = (re) => { for (const m of body.matchAll(re)) for (const n of m.slice(1)) if (n) names.add(n); };
+  add(/`([a-z0-9-]+)` skill\b/g); //                    the `grilling` skill
+  add(/`([a-z0-9-]+)` and `([a-z0-9-]+)` skills/g); //   the `a` and `b` skills
+  add(/`\.\.\/([a-z0-9-]+)\/SKILL\.md`/g); //            `../grilling/SKILL.md`
+  add(/`\/([a-z0-9-]+)`/g); //                           run `/setup-something`
+  for (const n of skillToolCalls(body)) names.add(n);
+  return [...names].sort();
+};
+// call the Skill tool with "grilling"
+const skillToolCalls = (body) => [...body.matchAll(/Skill tool[^.\n]*/gi)].flatMap((m) => [...m[0].matchAll(/"([a-z0-9-]+)"/g)].map((q) => q[1]));
+
+test("every skill a skill depends on is installed where that skill can reach it", () => {
+  const global = skillDirs("skills");
+  const reachable = { skills: global, lab: [...global, ...skillDirs("lab")] };
+  const missing = [];
+  for (const folder of ["skills", "lab"])
+    for (const name of skillDirs(folder)) {
+      const body = fs.readFileSync(path.join(REPO, folder, name, "SKILL.md"), "utf8");
+      for (const dep of skillRefs(body)) if (!reachable[folder].includes(dep)) missing.push(`${folder}/${name} -> ${dep}`);
+      // agents without a skill tool (Codex) need a file path to read instead
+      for (const dep of skillToolCalls(body))
+        if (!body.includes(`\`../${dep}/SKILL.md\``)) missing.push(`${folder}/${name}: calls "${dep}" through the Skill tool with no \`../${dep}/SKILL.md\` fallback`);
+    }
+  assert.deepEqual(missing, []);
 });
