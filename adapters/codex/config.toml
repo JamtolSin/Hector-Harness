@@ -1,3 +1,3 @@
-# Codex adapter (not applied by sync.ps1 yet).
-# Codex already gets skills (~/.codex/skills) and global rules (~/.codex/AGENTS.md) from sync.ps1.
+# Codex adapter (not applied by harness.mjs yet).
+# Codex already gets skills (~/.codex/skills) and global rules (~/.codex/AGENTS.md) from harness.mjs.
 # Put Codex-only settings here when needed, then copy them into ~/.codex/config.toml by hand.

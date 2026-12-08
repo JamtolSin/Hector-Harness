@@ -1,0 +1,3 @@
+#!/bin/sh
+# Hector-Harness auto-sync: links new skills, removes deleted ones.
+node "$(git rev-parse --show-toplevel)/harness.mjs" --quiet
