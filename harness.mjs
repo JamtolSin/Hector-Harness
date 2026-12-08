@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Hector-Harness: one source of truth for skills, global rules and hooks. See README.md.
-// Usage: node harness.mjs [sync | init <path> | try|untry <name> [path] | sandbox|unsandbox <name> | promote|remove <name> | uninstall] [--home <dir>] [--quiet]
+// Usage: node harness.mjs [sync | init <path> | try|untry <name> [path] | sandbox|unsandbox <name> | promote|remove <name> | unused | uninstall] [--home <dir>] [--quiet]
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -164,6 +164,32 @@ function gitHooks(on) {
   } catch { /* not a git checkout, or already unset */ }
 }
 
+// ---- unused: skills idle for 30 days, counted from max(last use by hooks/usage.mjs, day git added the folder)
+const DAY = 864e5;
+function unusedSkills() {
+  const today = process.env.HECTOR_TODAY || new Date().toLocaleDateString("sv"); // env: tests only
+  const file = path.join(HOME, ".hector", "last-used.json");
+  const used = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+  let added = "";
+  try { added = execFileSync("git", ["-C", HARNESS, "log", "--diff-filter=A", "--format=%cs", "--name-only", "--", "skills", "lab"], { encoding: "utf8" }); } catch {}
+  const addedOn = {}; // newest add wins: git log lists newest first
+  let day;
+  for (const l of added.split(/\r?\n/)) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(l)) day = l;
+    else if (l) { const n = l.split("/")[1]; addedOn[n] ??= day; }
+  }
+  return [...dirs(SKILLS), ...dirs(LAB)].map((d) => path.basename(d))
+    .filter((n) => n !== "example") // the lab template is never used on purpose
+    .filter((n) => {
+      const since = [used[n], addedOn[n] || today].filter(Boolean).sort().at(-1);
+      return Date.parse(today) - Date.parse(since) >= 30 * DAY;
+    });
+}
+function reportUnused() {
+  const idle = unusedSkills();
+  if (idle.length) log(`Unused for 30+ days: ${idle.join(", ")} (ask the agent for a retro to review them)`);
+}
+
 // ---- commands
 function need(name, dir) {
   if (!name) throw new Error(`usage: node harness.mjs ${cmd} <skill-name>`);
@@ -175,7 +201,7 @@ const projectTargets = (proj, name) => [".claude", ".agents"].map((d) => path.jo
 // empty sandbox: outside any repo, so no project AGENTS.md/CLAUDE.md is picked up from parent folders
 const sandboxDir = (name) => path.join(os.tmpdir(), "hector-sandbox", name);
 
-function sync() { if (TEST) log(`TEST MODE: home = ${HOME}`); syncSkills(); syncRules(); setHooks(true); gitHooks(true); }
+function sync() { if (TEST) log(`TEST MODE: home = ${HOME}`); syncSkills(); syncRules(); setHooks(true); gitHooks(true); reportUnused(); }
 
 const commands = {
   sync,
@@ -232,6 +258,7 @@ const commands = {
     step(`moved lab/${arg1} -> skills/${arg1}`);
     sync();
   },
+  unused() { console.log(unusedSkills().join("\n") || "(none)"); },
   uninstall() {
     removeSkills(); removeRules(); setHooks(false); gitHooks(false);
     log(`Harness removed from this machine. You can delete ${HARNESS} now.`);

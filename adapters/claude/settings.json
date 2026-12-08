@@ -6,6 +6,19 @@
         "hooks": [
           { "type": "command", "command": "node \"{{HARNESS}}/hooks/format.mjs\"" }
         ]
+      },
+      {
+        "matcher": "Skill",
+        "hooks": [
+          { "type": "command", "command": "node \"{{HARNESS}}/hooks/usage.mjs\"" }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node \"{{HARNESS}}/hooks/usage.mjs\"" }
+        ]
       }
     ]
   }
