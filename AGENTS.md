@@ -1,7 +1,16 @@
-# Repository Rules
+# Global rules (Hector-Harness)
 
-- This repo is public. Use fictional examples only. No real project names, paths, accounts or personal data.
-- Work records go to ~/harness-data/<project>/, never to this repo.
-- Prompt files stay around 10 lines. Agent-facing files are in English.
-- Do not add files or features that the design does not have. Ask first.
-- Do not commit or push. The owner does.
+Applies to every project. A project's own AGENTS.md is more specific and wins on conflict.
+
+## Work
+- Small, reviewable diffs. No new dependency without asking.
+- Before saying "done", run the project's test/lint and show the result. If you could not verify, say so.
+- Unsure about intent: ask one short question instead of guessing.
+- Destructive git operations (`reset --hard`, `clean`, force push) only when I ask.
+
+## Tools
+- Prefer CLIs (`gh`, `rg`, `uv`) over MCP servers when both work.
+
+## Learned rules
+<!-- One line per past mistake that applies everywhere.
+     Format: - YYYY-MM-DD: rule (what went wrong) -->
