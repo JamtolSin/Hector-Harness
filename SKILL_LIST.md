@@ -26,6 +26,7 @@
 | 스킬 | 하는 일 | 상태 |
 |---|---|---|
 | [example](lab/example/SKILL.md) | 새 스킬 템플릿 | 템플릿 |
+| [coder](lab/coder/SKILL.md) | 작업 계약(`TASK.md`) 하나를 작업 브랜치에서 증거 붙은 PR까지 진행. 머지는 사용자 | 시험 중 |
 | [defuddle](lab/defuddle/SKILL.md) | 웹 페이지에서 본문 Markdown 추출 (Defuddle CLI) | 프로젝트 전용 |
 | [json-canvas](lab/json-canvas/SKILL.md) | Obsidian Canvas의 노드·연결·그룹 생성 및 편집 | 프로젝트 전용 |
 | [knap](lab/knap/SKILL.md) | 템플릿과 JSON·CSV 데이터로 Markdown 생성 (Knap CLI) | 프로젝트 전용 |
