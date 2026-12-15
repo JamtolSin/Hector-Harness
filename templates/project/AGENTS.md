@@ -6,11 +6,20 @@
 - (one line: what this repo is)
 
 ## Commands
+- Install: `...`
 - Build: `...`
 - Test (all): `...`
 - Test (one): `...`
 - E2E (user path): `...`
 - Lint / format: `...`
+
+## Boundaries
+- Never touch: `...`
+- Ask before: new dependency, schema or public interface change
+- Secrets: never in code, commits, logs or PRs
+
+## Tasks
+- Task contracts: `docs/tasks/<id>.md` (format: `lab/coder/TASK.md` in Hector-Harness)
 
 ## Structure
 - `src/`: ...
