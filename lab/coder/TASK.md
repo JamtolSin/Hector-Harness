@@ -5,6 +5,8 @@ repo: <owner/name>
 
 # <task title>
 
+<!-- Required: Goal, Done when, Allowed paths, Required checks. Optional: Out of scope, Stop when, Notes. -->
+
 ## Goal
 <one or two lines: why this change>
 

@@ -8,13 +8,13 @@ description: Run one delegated coding task from a task contract, on its own bran
 One session, one task, one branch, one PR. The user merges.
 
 ## 1. Check the contract
-- Read the task contract. Format: `TASK.md` in this folder.
-- All six parts must be there: Goal, Done when (each item checkable true/false), Out of scope, Allowed paths, Required checks, Stop when.
-- A part missing or vague: write no code. Report what is missing (step 6) and stop.
-- Read the repo's `AGENTS.md` (Commands, Boundaries). No E2E or test command there or in the contract: stop.
+- Read the task contract. Format: `TASK.md` in this folder. A repo may use its own headings (e.g. 목표, 소유 파일, 테스트, 완료 조건); map them.
+- Required: Goal, Done when (each item checkable true/false), Allowed paths, Required checks. One missing or vague: write no code. Report what is missing (step 6) and stop.
+- Optional: Out of scope (default: everything outside Allowed paths), Stop when (default: step 5).
+- Read the repo's `AGENTS.md` (Commands, Boundaries). Its branch, PR and file-ownership rules win over this skill. No test or E2E command there or in the contract: stop.
 
 ## 2. Isolate
-- Branch `task/<id>` (or a worktree) from the latest default branch. Never work on the default branch.
+- Branch (repo naming, else `task/<id>`) or a worktree, from the latest default branch. Never work on the default branch.
 - Change only Allowed paths.
 - Stop before: another path, a new dependency, a change to a public interface, schema or data format not in the contract.
 - No secrets in code, commits, logs, PR text or notes.
@@ -30,7 +30,7 @@ One session, one task, one branch, one PR. The user merges.
 
 ## 5. Stop when
 - the same fix fails twice;
-- a Stop when item happens;
+- a Stop when item in the contract happens;
 - the work needs a decision the contract does not give (nobody is there to answer).
 
 Then push what is worth keeping as a draft PR and write what blocked you. Do not guess past it.
