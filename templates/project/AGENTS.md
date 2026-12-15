@@ -19,7 +19,8 @@
 - Secrets: never in code, commits, logs or PRs
 
 ## Tasks
-- Task contracts: `docs/tasks/<id>.md` (format: `lab/coder/TASK.md` in Hector-Harness)
+- Task contracts: `docs/tasks/<id>.md` (format: `skills/coder/TASK.md` in Hector-Harness)
+- Branches and PRs: task branch `task/<id>`; with an orchestrator, one integration branch `batch/<n>-<name>` and one PR per batch (`coder` skill §7)
 
 ## Structure
 - `src/`: ...
