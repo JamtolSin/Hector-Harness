@@ -24,8 +24,14 @@ const protectedGlobs = JSON.parse(frontMatter.match(/^protected:\s*(\[.*\])\s*$/
 const globRe = (g) => new RegExp("^" + g.replace(/[.+^${}()|\\]/g, "\\$&").replace(/\*\*\//g, "\u0000").replace(/\*\*/g, ".*").replace(/\*/g, "[^/]*").replace(/\u0000/g, "(?:.*/)?") + "$");
 const isProtected = (file) => protectedGlobs.some((g) => globRe(g).test(file));
 const config = JSON.parse(fs.readFileSync(opt("--config", path.join(path.dirname(fileURLToPath(import.meta.url)), "ladder.config.json")), "utf8"));
-const agent = process.env.LADDER_AGENT_CMD;
-if (!agent) usage("LADDER_AGENT_CMD is not set");
+// The agent CLI for a tier; LADDER_AGENT_CMD replaces it (tests use a fake agent).
+const agentCmd = (family, model, effort) =>
+  process.env.LADDER_AGENT_CMD ||
+  (family === "claude"
+    ? `claude -p --model ${model} --effort ${effort} --output-format json --permission-mode acceptEdits --max-budget-usd ${config.max_budget_usd ?? 0.5}`
+    : `codex exec -m ${model} -c model_reasoning_effort=${effort} -s workspace-write --json -`);
+// Only claude's JSON reports a cost; codex (Q3 in the design doc) counts as 0 for now.
+const costOf = (stdout) => { try { return JSON.parse(stdout).total_cost_usd ?? 0; } catch { return 0; } };
 
 // Children must not inherit GIT_INDEX_FILE etc. from a caller running inside a git hook.
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")));
@@ -61,7 +67,7 @@ function attempt(n, tier, family, prev) {
   git(repo, "worktree", "add", "-q", "-b", branch, worktree, base);
   try {
     const agentEnv = { ...env, LADDER_MODEL: model, LADDER_EFFORT: effort, LADDER_FAMILY: family };
-    const ran = spawnSync(agent, { cwd: worktree, env: agentEnv, shell: true, input: prompt(prev), encoding: "utf8" });
+    const ran = spawnSync(agentCmd(family, model, effort), { cwd: worktree, env: agentEnv, shell: true, input: prompt(prev), encoding: "utf8" });
     git(worktree, "add", "-A");
     git(worktree, "-c", "user.name=ladder", "-c", "user.email=ladder@localhost", "commit", "-q", "--allow-empty", "-m", `ladder: ${id} attempt ${n}`);
     const touched = git(worktree, "diff", "--name-only", base, "HEAD").split("\n").filter(Boolean);
@@ -73,6 +79,7 @@ function attempt(n, tier, family, prev) {
       passed: !touched.some(isProtected) && checked.status === 0,
       error_sig: checked.status === 0 ? null : errorSig(verifyOut),
       output: `${verifyOut}${ran.stdout ?? ""}${ran.stderr ?? ""}`,
+      cost_usd: costOf(ran.stdout),
       diffstat: git(worktree, "diff", "--stat", base, "HEAD"),
       sec: Math.round((Date.now() - started) / 1000),
     };
@@ -100,7 +107,7 @@ for (;;) {
   history.push(a);
   next = decide(history, config);
   const line = { task: id, n: a.n, tier: a.tier, family: a.family, model: a.model, effort: a.effort, start_tier_by: start.by, judge_tier: judgeTier,
-    result: a.passed ? "pass" : "fail", fail_class: next.fail_class, error_sig: a.error_sig, cost_usd: 0, sec: a.sec };
+    result: a.passed ? "pass" : "fail", fail_class: next.fail_class, error_sig: a.error_sig, cost_usd: a.cost_usd, sec: a.sec };
   fs.appendFileSync(ledger, JSON.stringify(line) + "\n");
   if (next.action === "SUCCESS" || next.action === "FAIL") break;
   git(repo, "branch", "-D", a.branch); // keep only the branch that is reported
@@ -108,5 +115,6 @@ for (;;) {
 
 const last = history.at(-1);
 const ok = next.action === "SUCCESS";
-console.log(JSON.stringify({ status: ok ? "ok" : "failed", branch: last.branch, tier: last.tier, family: last.family, attempts: history.length }));
+console.log(JSON.stringify({ status: ok ? "ok" : "failed", branch: last.branch, tier: last.tier, family: last.family, attempts: history.length,
+  cost_usd: Number(history.reduce((sum, a) => sum + a.cost_usd, 0).toFixed(4)) }));
 process.exit(ok ? 0 : 1);

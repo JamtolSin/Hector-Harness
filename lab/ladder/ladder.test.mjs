@@ -150,3 +150,14 @@ test("T13: with --shadow-judge the judge's tier is only recorded; the run still 
   assert.equal(calls[0].model, "m0");
   assert.deepEqual([ledger[0].tier, ledger[0].judge_tier, ledger[0].start_tier_by], [0, 2, "default"]);
 });
+
+// Seam S3: the real claude CLI. Spends real usage, so it runs only with LADDER_E2E=1.
+test("T14: the real claude CLI fixes a one-line bug and the run reports its cost", { skip: process.env.LADDER_E2E !== "1", timeout: 300_000 }, (t) => {
+  const haiku = { tiers: [{ claude: ["haiku", "low"] }], retries_per_tier: 0, family: "claude", max_budget_usd: 0.5 };
+  const f = fixture(t, { config: haiku });
+  const { out, ledger } = ladder(f, { LADDER_AGENT_CMD: "" });
+  console.log(JSON.stringify({ out, ledger }));
+  assert.equal(out.status, "ok");
+  assert.equal(git(f.repo, "show", `${out.branch}:add.mjs`).replace(/\r\n/g, "\n").includes("a + b"), true);
+  assert.ok(out.cost_usd > 0, `cost_usd: ${out.cost_usd}`);
+});
