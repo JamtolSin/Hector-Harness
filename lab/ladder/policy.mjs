@@ -6,6 +6,13 @@ export function decide(history, config) {
   const stay = (action, fail_class) => ({ action, tier: last.tier, family: last.family, fail_class });
   if (last.passed) return stay("SUCCESS", null);
 
+  // The agent did not know the code base: more effort on the same model will not help.
+  if (!last.protected && /cannot find|not found|is not defined|\bundefined\b/i.test(last.output ?? "")) {
+    const model = config.tiers[last.tier][last.family][0];
+    const tier = config.tiers.findIndex((t, i) => i > last.tier && t[last.family]?.[0] !== model);
+    return tier < 0 ? stay("FAIL", "unknown_symbol") : { action: "NEXT_MODEL", tier, family: last.family, fail_class: "unknown_symbol" };
+  }
+
   const prev = history.at(-2);
   const sameSpot = prev && prev.tier === last.tier && prev.family === last.family;
   if (!last.protected && sameSpot && last.error_sig && last.error_sig === prev.error_sig)

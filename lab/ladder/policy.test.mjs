@@ -21,3 +21,8 @@ test("T6: a failure with a new error retries the same tier", () => {
 test("T7: the same error twice in a row climbs to the next tier", () => {
   assert.deepEqual(decide([failed("TypeError: a"), failed("TypeError: a")], config), { action: "NEXT_TIER", tier: 1, family: "claude", fail_class: "repeat" });
 });
+
+test("T8: a missing module or symbol skips the effort-only tier and goes to the next model", () => {
+  const missing = failed("Error: Cannot find module './util.mjs'");
+  assert.deepEqual(decide([missing], config), { action: "NEXT_MODEL", tier: 2, family: "claude", fail_class: "unknown_symbol" });
+});
