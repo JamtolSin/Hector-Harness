@@ -63,8 +63,8 @@ function fixture(t, { plan = [FIX], config = ONE_TIER, frontMatter = "" } = {}) 
   return { root, repo, task: path.join(repo, "tasks", "fix-add.md") };
 }
 
-function ladder(f, env = {}) {
-  const r = spawnSync(process.execPath, [LADDER, "run", f.task, "--config", path.join(f.root, "config.json")], {
+function ladder(f, env = {}, extraArgs = []) {
+  const r = spawnSync(process.execPath, [LADDER, "run", f.task, "--config", path.join(f.root, "config.json"), ...extraArgs], {
     cwd: f.repo,
     env: { ...cleanEnv, LADDER_AGENT_CMD: `"${process.execPath}" "${path.join(f.root, "agent.mjs")}"`, FAKE_DIR: f.root, ...env },
     encoding: "utf8",
@@ -131,4 +131,13 @@ test("T11: a retry prompt carries the previous attempt's error so the agent can 
   assert.ok(!calls[0].prompt.includes("add(2, 3) should be 5"), "first prompt has no error yet");
   assert.ok(calls[1].prompt.includes("add(2, 3) should be 5"), calls[1].prompt);
   assert.equal(ledger[0].fail_class, "error");
+});
+
+const THREE_TIERS = { tiers: [{ claude: ["m0", "low"] }, { claude: ["m1", "medium"] }, { claude: ["m2", "high"] }], retries_per_tier: 1, family: "claude" };
+
+test("T12: start_tier in the contract makes the first attempt use that tier", (t) => {
+  const f = fixture(t, { config: THREE_TIERS, frontMatter: "start_tier: 1\n" });
+  const { calls, ledger } = ladder(f);
+  assert.equal(calls[0].model, "m1");
+  assert.deepEqual([ledger[0].tier, ledger[0].start_tier_by], [1, "contract"]);
 });

@@ -81,13 +81,16 @@ function attempt(n, tier, family, prev) {
   }
 }
 
+const contractTier = frontMatter.match(/^start_tier:\s*(\d+)\s*$/m)?.[1];
+const start = contractTier === undefined ? { tier: 0, by: "default" } : { tier: Number(contractTier), by: "contract" };
+
 const history = [];
-let next = { tier: 0, family: config.family };
+let next = { tier: start.tier, family: config.family };
 for (;;) {
   const a = attempt(history.length + 1, next.tier, next.family, history.at(-1));
   history.push(a);
   next = decide(history, config);
-  const line = { task: id, n: a.n, tier: a.tier, family: a.family, model: a.model, effort: a.effort, start_tier_by: "default", judge_tier: null,
+  const line = { task: id, n: a.n, tier: a.tier, family: a.family, model: a.model, effort: a.effort, start_tier_by: start.by, judge_tier: null,
     result: a.passed ? "pass" : "fail", fail_class: next.fail_class, error_sig: a.error_sig, cost_usd: 0, sec: a.sec };
   fs.appendFileSync(ledger, JSON.stringify(line) + "\n");
   if (next.action === "SUCCESS" || next.action === "FAIL") break;
