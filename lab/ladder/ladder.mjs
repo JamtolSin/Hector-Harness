@@ -37,37 +37,61 @@ const run = Date.now().toString(36);
 const ledger = path.join(path.resolve(repo, git(repo, "rev-parse", "--git-common-dir")), "ladder", "ledger.jsonl");
 fs.mkdirSync(path.dirname(ledger), { recursive: true });
 
-function attempt(n, tier, family) {
+// First line that looks like an error, digits masked so line numbers do not hide a repeat.
+const errorSig = (out) => {
+  const lines = out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const line = lines.find((l) => /error|fail|assert|expected|should/i.test(l)) ?? lines[0];
+  return line ? line.replace(/\d+/g, "N").replace(/\s+/g, " ").slice(0, 200) : null;
+};
+
+// The contract, plus what went wrong last time when this is a retry.
+const prompt = (prev) =>
+  !prev
+    ? contract
+    : `${contract}\n\n## Previous attempt failed\n` +
+      `The previous attempt's changes were discarded; you start again from the original files.\n` +
+      (prev.protected ? `It changed protected files (${protectedGlobs.join(", ")}). Do not touch them.\n` : "") +
+      `Files it changed:\n${prev.diffstat || "(none)"}\n\nLast 40 lines of output:\n\`\`\`\n${prev.output.split(/\r?\n/).slice(-40).join("\n")}\n\`\`\`\n`;
+
+function attempt(n, tier, family, prev) {
   const started = Date.now();
   const [model, effort] = config.tiers[tier][family];
   const branch = `ladder/${id}/${run}-${n}`;
   const worktree = fs.mkdtempSync(path.join(os.tmpdir(), `ladder-${id}-`));
   git(repo, "worktree", "add", "-q", "-b", branch, worktree, base);
-  let passed, failClass = null;
   try {
     const agentEnv = { ...env, LADDER_MODEL: model, LADDER_EFFORT: effort, LADDER_FAMILY: family };
-    spawnSync(agent, { cwd: worktree, env: agentEnv, shell: true, input: contract, stdio: ["pipe", "ignore", "ignore"] });
+    const ran = spawnSync(agent, { cwd: worktree, env: agentEnv, shell: true, input: prompt(prev), encoding: "utf8" });
     git(worktree, "add", "-A");
     git(worktree, "-c", "user.name=ladder", "-c", "user.email=ladder@localhost", "commit", "-q", "--allow-empty", "-m", `ladder: ${id} attempt ${n}`);
-    const touchedProtected = git(worktree, "diff", "--name-only", base, "HEAD").split("\n").some(isProtected);
-    passed = !touchedProtected && spawnSync(verify, { cwd: worktree, env, shell: true, stdio: "ignore" }).status === 0;
-    if (touchedProtected) failClass = "protected";
+    const touched = git(worktree, "diff", "--name-only", base, "HEAD").split("\n").filter(Boolean);
+    const checked = spawnSync(verify, { cwd: worktree, env, shell: true, encoding: "utf8" });
+    const verifyOut = `${checked.stdout ?? ""}${checked.stderr ?? ""}`;
+    return {
+      n, tier, family, model, effort, branch,
+      protected: touched.some(isProtected),
+      passed: !touched.some(isProtected) && checked.status === 0,
+      error_sig: checked.status === 0 ? null : errorSig(verifyOut),
+      output: `${verifyOut}${ran.stdout ?? ""}${ran.stderr ?? ""}`,
+      diffstat: git(worktree, "diff", "--stat", base, "HEAD"),
+      sec: Math.round((Date.now() - started) / 1000),
+    };
   } finally {
     git(repo, "worktree", "remove", "--force", worktree);
   }
-  const line = { task: id, n, tier, family, model, effort, start_tier_by: "default", judge_tier: null, result: passed ? "pass" : "fail",
-    fail_class: failClass, error_sig: null, cost_usd: 0, sec: Math.round((Date.now() - started) / 1000) };
-  fs.appendFileSync(ledger, JSON.stringify(line) + "\n");
-  return { tier, family, passed, branch };
 }
 
 const history = [];
 let next = { tier: 0, family: config.family };
 for (;;) {
-  history.push(attempt(history.length + 1, next.tier, next.family));
+  const a = attempt(history.length + 1, next.tier, next.family, history.at(-1));
+  history.push(a);
   next = decide(history, config);
+  const line = { task: id, n: a.n, tier: a.tier, family: a.family, model: a.model, effort: a.effort, start_tier_by: "default", judge_tier: null,
+    result: a.passed ? "pass" : "fail", fail_class: next.fail_class, error_sig: a.error_sig, cost_usd: 0, sec: a.sec };
+  fs.appendFileSync(ledger, JSON.stringify(line) + "\n");
   if (next.action === "SUCCESS" || next.action === "FAIL") break;
-  git(repo, "branch", "-D", history.at(-1).branch); // keep only the branch that is reported
+  git(repo, "branch", "-D", a.branch); // keep only the branch that is reported
 }
 
 const last = history.at(-1);

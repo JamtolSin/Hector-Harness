@@ -124,3 +124,11 @@ test("T5: when the top tier fails too, ladder reports failed and exits 1", (t) =
   const { out, code } = ladder(f);
   assert.deepEqual([out.status, out.attempts, out.tier, code], ["failed", 2, 1, 1]);
 });
+
+test("T11: a retry prompt carries the previous attempt's error so the agent can act on it", (t) => {
+  const f = fixture(t, { plan: [{ files: {} }, FIX] });
+  const { calls, ledger } = ladder(f);
+  assert.ok(!calls[0].prompt.includes("add(2, 3) should be 5"), "first prompt has no error yet");
+  assert.ok(calls[1].prompt.includes("add(2, 3) should be 5"), calls[1].prompt);
+  assert.equal(ledger[0].fail_class, "error");
+});
