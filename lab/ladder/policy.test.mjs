@@ -26,3 +26,7 @@ test("T8: a missing module or symbol skips the effort-only tier and goes to the 
   const missing = failed("Error: Cannot find module './util.mjs'");
   assert.deepEqual(decide([missing], config), { action: "NEXT_MODEL", tier: 2, family: "claude", fail_class: "unknown_symbol" });
 });
+
+test("T9: a usage limit switches to the other family on the same tier", () => {
+  assert.deepEqual(decide([failed(null, { output: "Error: usage limit reached, resets at 5pm" })], config), { action: "SWITCH_FAMILY", tier: 0, family: "codex", fail_class: "quota" });
+});

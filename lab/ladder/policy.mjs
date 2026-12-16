@@ -6,6 +6,13 @@ export function decide(history, config) {
   const stay = (action, fail_class) => ({ action, tier: last.tier, family: last.family, fail_class });
   if (last.passed) return stay("SUCCESS", null);
 
+  // Out of quota: same tier, other family. With no other family left, climb instead.
+  if (/usage limit|\b429\b/i.test(last.output ?? "")) {
+    const other = Object.keys(config.tiers[last.tier]).find((f) => f !== last.family && !history.some((a) => a.tier === last.tier && a.family === f));
+    if (other) return { action: "SWITCH_FAMILY", tier: last.tier, family: other, fail_class: "quota" };
+    return climb(last.tier + 1, last.family, config, "quota") ?? stay("FAIL", "quota");
+  }
+
   // The agent did not know the code base: more effort on the same model will not help.
   if (!last.protected && /cannot find|not found|is not defined|\bundefined\b/i.test(last.output ?? "")) {
     const model = config.tiers[last.tier][last.family][0];
