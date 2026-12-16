@@ -98,3 +98,14 @@ test("T2: each attempt starts from a fresh worktree, so a failed attempt's chang
   assert.equal(out.attempts, 2);
   assert.throws(() => git(f.repo, "show", `${out.branch}:junk.txt`));
 });
+
+test("T3: every attempt appends one ledger line with the attempt's facts", (t) => {
+  const f = fixture(t, { plan: [{ files: { "junk.txt": "x" } }, FIX] });
+  const { ledger } = ladder(f);
+  assert.equal(ledger.length, 2);
+  assert.deepEqual(ledger.map((a) => [a.task, a.n, a.tier, a.family, a.model, a.effort, a.result]), [
+    ["fix-add", 1, 0, "claude", "m0", "low", "fail"],
+    ["fix-add", 2, 0, "claude", "m0", "low", "pass"],
+  ]);
+  for (const key of ["start_tier_by", "judge_tier", "fail_class", "error_sig", "cost_usd", "sec"]) assert.ok(key in ledger[0], key);
+});

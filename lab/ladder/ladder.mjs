@@ -31,22 +31,29 @@ const id = path.basename(task, ".md");
 const repo = git(path.dirname(task), "rev-parse", "--show-toplevel");
 const base = git(repo, "rev-parse", "HEAD");
 const run = Date.now().toString(36);
+const ledger = path.join(path.resolve(repo, git(repo, "rev-parse", "--git-common-dir")), "ladder", "ledger.jsonl");
+fs.mkdirSync(path.dirname(ledger), { recursive: true });
 
 function attempt(n, tier, family) {
+  const started = Date.now();
   const [model, effort] = config.tiers[tier][family];
   const branch = `ladder/${id}/${run}-${n}`;
   const worktree = fs.mkdtempSync(path.join(os.tmpdir(), `ladder-${id}-`));
   git(repo, "worktree", "add", "-q", "-b", branch, worktree, base);
+  let passed;
   try {
     const agentEnv = { ...env, LADDER_MODEL: model, LADDER_EFFORT: effort, LADDER_FAMILY: family };
     spawnSync(agent, { cwd: worktree, env: agentEnv, shell: true, input: contract, stdio: ["pipe", "ignore", "ignore"] });
     git(worktree, "add", "-A");
     git(worktree, "-c", "user.name=ladder", "-c", "user.email=ladder@localhost", "commit", "-q", "--allow-empty", "-m", `ladder: ${id} attempt ${n}`);
-    const passed = spawnSync(verify, { cwd: worktree, env, shell: true, stdio: "ignore" }).status === 0;
-    return { tier, family, passed, branch };
+    passed = spawnSync(verify, { cwd: worktree, env, shell: true, stdio: "ignore" }).status === 0;
   } finally {
     git(repo, "worktree", "remove", "--force", worktree);
   }
+  const line = { task: id, n, tier, family, model, effort, start_tier_by: "default", judge_tier: null, result: passed ? "pass" : "fail",
+    fail_class: null, error_sig: null, cost_usd: 0, sec: Math.round((Date.now() - started) / 1000) };
+  fs.appendFileSync(ledger, JSON.stringify(line) + "\n");
+  return { tier, family, passed, branch };
 }
 
 const history = [];
