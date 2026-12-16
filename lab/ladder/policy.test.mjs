@@ -17,3 +17,7 @@ const failed = (error_sig, more = {}) => ({ tier: 0, family: "claude", passed: f
 test("T6: a failure with a new error retries the same tier", () => {
   assert.deepEqual(decide([failed("TypeError: a"), failed("TypeError: b")], config), { action: "RETRY", tier: 0, family: "claude", fail_class: "error" });
 });
+
+test("T7: the same error twice in a row climbs to the next tier", () => {
+  assert.deepEqual(decide([failed("TypeError: a"), failed("TypeError: a")], config), { action: "NEXT_TIER", tier: 1, family: "claude", fail_class: "repeat" });
+});
