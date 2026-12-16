@@ -1,0 +1,19 @@
+// Seam S2: policy.decide(history, config) picks ladder's next move from the attempts so far.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { decide } from "./policy.mjs";
+
+const config = {
+  tiers: [
+    { claude: ["m0", "low"], codex: ["c0", "low"] },
+    { claude: ["m0", "high"], codex: ["c0", "high"] },
+    { claude: ["m1", "medium"], codex: ["c1", "medium"] },
+  ],
+  retries_per_tier: 2,
+  family: "claude",
+};
+const failed = (error_sig, more = {}) => ({ tier: 0, family: "claude", passed: false, protected: false, error_sig, output: error_sig, ...more });
+
+test("T6: a failure with a new error retries the same tier", () => {
+  assert.deepEqual(decide([failed("TypeError: a"), failed("TypeError: b")], config), { action: "RETRY", tier: 0, family: "claude", fail_class: "error" });
+});
