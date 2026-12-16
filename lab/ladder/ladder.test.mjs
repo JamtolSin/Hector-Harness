@@ -117,3 +117,10 @@ test("T4: changing a protected path fails the attempt even when verify passes", 
   assert.deepEqual([out.status, out.attempts], ["ok", 2]);
   assert.deepEqual([ledger[0].result, ledger[0].fail_class], ["fail", "protected"]);
 });
+
+test("T5: when the top tier fails too, ladder reports failed and exits 1", (t) => {
+  const twoTiers = { tiers: [{ claude: ["m0", "low"] }, { claude: ["m1", "high"] }], retries_per_tier: 0, family: "claude" };
+  const f = fixture(t, { plan: [{ files: {} }], config: twoTiers });
+  const { out, code } = ladder(f);
+  assert.deepEqual([out.status, out.attempts, out.tier, code], ["failed", 2, 1, 1]);
+});
