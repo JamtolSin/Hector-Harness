@@ -30,3 +30,8 @@ test("T8: a missing module or symbol skips the effort-only tier and goes to the 
 test("T9: a usage limit switches to the other family on the same tier", () => {
   assert.deepEqual(decide([failed(null, { output: "Error: usage limit reached, resets at 5pm" })], config), { action: "SWITCH_FAMILY", tier: 0, family: "codex", fail_class: "quota" });
 });
+
+test("T10: past the retry limit, a new error climbs to the next tier", () => {
+  const strict = { ...config, retries_per_tier: 1 };
+  assert.deepEqual(decide([failed("TypeError: a"), failed("TypeError: b")], strict), { action: "NEXT_TIER", tier: 1, family: "claude", fail_class: "error" });
+});
