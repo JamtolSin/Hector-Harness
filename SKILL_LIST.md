@@ -36,6 +36,7 @@
 | [obsidian-cli](lab/obsidian-cli/SKILL.md) | 실행 중인 Obsidian의 노트·작업 관리와 플러그인 디버깅 | 프로젝트 전용 |
 | [obsidian-headless](lab/obsidian-headless/SKILL.md) | 데스크톱 앱 없이 CLI로 Sync·Publish 관리 | 프로젝트 전용 |
 | [obsidian-markdown](lab/obsidian-markdown/SKILL.md) | 위키링크·임베드·콜아웃·속성을 포함한 노트 작성 | 프로젝트 전용 |
+| [ladder](lab/ladder/SKILL.md) | 작업 계약(TASK.md)을 에이전트 CLI로 새 worktree에서 실행하고 verify로 판정. 실패 시 승격 사다리 (TDD로 개발 중) | 시험 중 |
 
 ## 외부 플러그인 (harness 밖)
 
