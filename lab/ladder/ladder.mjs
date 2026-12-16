@@ -84,13 +84,22 @@ function attempt(n, tier, family, prev) {
 const contractTier = frontMatter.match(/^start_tier:\s*(\d+)\s*$/m)?.[1];
 const start = contractTier === undefined ? { tier: 0, by: "default" } : { tier: Number(contractTier), by: "contract" };
 
+// Shadow judge: ask which tier it would start at and record the answer; the run does not use it yet (M3).
+let judgeTier = null;
+if (args.includes("--shadow-judge")) {
+  const judge = process.env.LADDER_JUDGE_CMD;
+  if (!judge) usage("--shadow-judge needs LADDER_JUDGE_CMD (a command that reads the contract on stdin and prints {\"tier\": N})");
+  const said = spawnSync(judge, { env, shell: true, input: contract, encoding: "utf8" });
+  try { judgeTier = JSON.parse(said.stdout).tier ?? null; } catch { judgeTier = null; }
+}
+
 const history = [];
 let next = { tier: start.tier, family: config.family };
 for (;;) {
   const a = attempt(history.length + 1, next.tier, next.family, history.at(-1));
   history.push(a);
   next = decide(history, config);
-  const line = { task: id, n: a.n, tier: a.tier, family: a.family, model: a.model, effort: a.effort, start_tier_by: start.by, judge_tier: null,
+  const line = { task: id, n: a.n, tier: a.tier, family: a.family, model: a.model, effort: a.effort, start_tier_by: start.by, judge_tier: judgeTier,
     result: a.passed ? "pass" : "fail", fail_class: next.fail_class, error_sig: a.error_sig, cost_usd: 0, sec: a.sec };
   fs.appendFileSync(ledger, JSON.stringify(line) + "\n");
   if (next.action === "SUCCESS" || next.action === "FAIL") break;

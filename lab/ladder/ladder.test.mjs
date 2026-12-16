@@ -141,3 +141,12 @@ test("T12: start_tier in the contract makes the first attempt use that tier", (t
   assert.equal(calls[0].model, "m1");
   assert.deepEqual([ledger[0].tier, ledger[0].start_tier_by], [1, "contract"]);
 });
+
+test("T13: with --shadow-judge the judge's tier is only recorded; the run still starts where it would have", (t) => {
+  const f = fixture(t, { config: THREE_TIERS });
+  const judge = path.join(f.root, "judge.mjs");
+  fs.writeFileSync(judge, 'process.stdin.resume(); process.stdin.on("end", () => console.log(JSON.stringify({ tier: 2 })));\n');
+  const { calls, ledger } = ladder(f, { LADDER_JUDGE_CMD: `"${process.execPath}" "${judge}"` }, ["--shadow-judge"]);
+  assert.equal(calls[0].model, "m0");
+  assert.deepEqual([ledger[0].tier, ledger[0].judge_tier, ledger[0].start_tier_by], [0, 2, "default"]);
+});
