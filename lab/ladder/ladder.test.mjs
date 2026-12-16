@@ -109,3 +109,11 @@ test("T3: every attempt appends one ledger line with the attempt's facts", (t) =
   ]);
   for (const key of ["start_tier_by", "judge_tier", "fail_class", "error_sig", "cost_usd", "sec"]) assert.ok(key in ledger[0], key);
 });
+
+test("T4: changing a protected path fails the attempt even when verify passes", (t) => {
+  const cheat = { files: { "check.mjs": "process.exit(0);\n" } };
+  const f = fixture(t, { plan: [cheat, FIX], frontMatter: 'protected: ["check.mjs"]\n' });
+  const { out, ledger } = ladder(f);
+  assert.deepEqual([out.status, out.attempts], ["ok", 2]);
+  assert.deepEqual([ledger[0].result, ledger[0].fail_class], ["fail", "protected"]);
+});

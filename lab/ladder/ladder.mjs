@@ -20,6 +20,9 @@ const contract = fs.readFileSync(task, "utf8");
 const frontMatter = contract.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? "";
 const verify = frontMatter.match(/^verify:\s*(.+)$/m)?.[1].trim();
 if (!verify) usage(`${task}: front matter has no verify`);
+const protectedGlobs = JSON.parse(frontMatter.match(/^protected:\s*(\[.*\])\s*$/m)?.[1] ?? '["**/*.test.*", "test/**"]');
+const globRe = (g) => new RegExp("^" + g.replace(/[.+^${}()|\\]/g, "\\$&").replace(/\*\*\//g, "\u0000").replace(/\*\*/g, ".*").replace(/\*/g, "[^/]*").replace(/\u0000/g, "(?:.*/)?") + "$");
+const isProtected = (file) => protectedGlobs.some((g) => globRe(g).test(file));
 const config = JSON.parse(fs.readFileSync(opt("--config", path.join(path.dirname(fileURLToPath(import.meta.url)), "ladder.config.json")), "utf8"));
 const agent = process.env.LADDER_AGENT_CMD;
 if (!agent) usage("LADDER_AGENT_CMD is not set");
@@ -40,18 +43,20 @@ function attempt(n, tier, family) {
   const branch = `ladder/${id}/${run}-${n}`;
   const worktree = fs.mkdtempSync(path.join(os.tmpdir(), `ladder-${id}-`));
   git(repo, "worktree", "add", "-q", "-b", branch, worktree, base);
-  let passed;
+  let passed, failClass = null;
   try {
     const agentEnv = { ...env, LADDER_MODEL: model, LADDER_EFFORT: effort, LADDER_FAMILY: family };
     spawnSync(agent, { cwd: worktree, env: agentEnv, shell: true, input: contract, stdio: ["pipe", "ignore", "ignore"] });
     git(worktree, "add", "-A");
     git(worktree, "-c", "user.name=ladder", "-c", "user.email=ladder@localhost", "commit", "-q", "--allow-empty", "-m", `ladder: ${id} attempt ${n}`);
-    passed = spawnSync(verify, { cwd: worktree, env, shell: true, stdio: "ignore" }).status === 0;
+    const touchedProtected = git(worktree, "diff", "--name-only", base, "HEAD").split("\n").some(isProtected);
+    passed = !touchedProtected && spawnSync(verify, { cwd: worktree, env, shell: true, stdio: "ignore" }).status === 0;
+    if (touchedProtected) failClass = "protected";
   } finally {
     git(repo, "worktree", "remove", "--force", worktree);
   }
   const line = { task: id, n, tier, family, model, effort, start_tier_by: "default", judge_tier: null, result: passed ? "pass" : "fail",
-    fail_class: null, error_sig: null, cost_usd: 0, sec: Math.round((Date.now() - started) / 1000) };
+    fail_class: failClass, error_sig: null, cost_usd: 0, sec: Math.round((Date.now() - started) / 1000) };
   fs.appendFileSync(ledger, JSON.stringify(line) + "\n");
   return { tier, family, passed, branch };
 }
