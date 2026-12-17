@@ -167,6 +167,15 @@ test("T11: a retry prompt carries the previous attempt's error so the agent can 
   assert.equal(ledger[0].fail_class, "error");
 });
 
+test("T9b: default tiers switch from Claude to Codex on a usage limit", (t) => {
+  const config = JSON.parse(fs.readFileSync(new URL("./ladder.config.json", import.meta.url), "utf8"));
+  for (const tier of config.tiers) assert.ok(tier.codex);
+  const f = fixture(t, { config, plan: [{ stdout: "usage limit reached", exit: 1 }, FIX] });
+  const { out, ledger } = ladder(f);
+  assert.deepEqual(ledger.map(a => [a.family, a.tier, a.result]), [["claude", 0, "fail"], ["codex", 0, "pass"]]);
+  assert.equal(out.status, "ok");
+});
+
 const THREE_TIERS = { tiers: [{ claude: ["m0", "low"] }, { claude: ["m1", "medium"] }, { claude: ["m2", "high"] }], retries_per_tier: 1, family: "claude" };
 
 test("T12: start_tier in the contract makes the first attempt use that tier", (t) => {

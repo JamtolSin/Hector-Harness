@@ -15,7 +15,7 @@ TASK.md front matter:
 - `protected: ["glob", ...]`: files the agent must not change (default `["**/*.test.*", "test/**"]`).
 - `start_tier: N`: tier to start at (default 0).
 
-Tiers, retries and the budget cap per claude call are in `ladder.config.json`. A tier can list a `codex` family next to `claude` (used when claude hits a usage limit); the default config has none until codex model names are confirmed. Claude runs with `--permission-mode acceptEdits` inside the throwaway worktree only.
+The default `ladder.config.json` starts with Claude and switches to Codex at the same tier on a usage limit. Install and sign in to both CLIs for automatic switching. Claude uses `--permission-mode acceptEdits` and Codex uses `-s workspace-write` in the temporary worktree. The per-call budget cap applies only to Claude. Reported cost excludes Codex usage.
 
 Output, one JSON line: `{"status": "ok" | "failed", "branch", "tier", "family", "attempts", "cost_usd"}`; exit code 0 ok, 1 failed, 2 bad input. An attempt passes only when the agent exits 0, no protected file changed, and verify exits 0. The result is on `branch` (`null` when failed: no branch is left): review its diff before merging, and never merge it yourself. Every attempt is logged to `.git/ladder/ledger.jsonl`.
 

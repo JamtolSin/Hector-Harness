@@ -1,9 +1,9 @@
 {
   "tiers": [
-    { "claude": ["haiku", "low"] },
-    { "claude": ["haiku", "high"] },
-    { "claude": ["sonnet", "medium"] },
-    { "claude": ["opus", "high"] }
+    { "claude": ["haiku", "low"], "codex": ["gpt-6-luna", "low"] },
+    { "claude": ["haiku", "high"], "codex": ["gpt-6-luna", "high"] },
+    { "claude": ["sonnet", "medium"], "codex": ["gpt-6.2-sol", "medium"] },
+    { "claude": ["opus", "high"], "codex": ["gpt-6.3-astra", "high"] }
   ],
   "retries_per_tier": 2,
   "family": "claude"
