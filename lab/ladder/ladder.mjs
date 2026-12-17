@@ -20,10 +20,20 @@ const contract = fs.readFileSync(task, "utf8");
 const frontMatter = contract.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? "";
 const verify = frontMatter.match(/^verify:\s*(.+)$/m)?.[1].trim();
 if (!verify) usage(`${task}: front matter has no verify`);
-const protectedGlobs = JSON.parse(frontMatter.match(/^protected:\s*(\[.*\])\s*$/m)?.[1] ?? '["**/*.test.*", "test/**"]');
-const globRe = (g) => new RegExp("^" + g.replace(/[.+^${}()|\\]/g, "\\$&").replace(/\*\*\//g, "\u0000").replace(/\*\*/g, ".*").replace(/\*/g, "[^/]*").replace(/\u0000/g, "(?:.*/)?") + "$");
+const protectedLine = frontMatter.match(/^protected:(.*)$/m)?.[1].trim();
+let protectedGlobs = ["**/*.test.*", "test/**"];
+if (protectedLine !== undefined) {
+  try { protectedGlobs = JSON.parse(protectedLine); } catch { protectedGlobs = null; }
+  if (!Array.isArray(protectedGlobs) || !protectedGlobs.every((g) => typeof g === "string")) usage(`${task}: protected must be a JSON array of globs`);
+}
+// "**/" is any number of folders, "**" anything, "*" anything within one folder.
+const globRe = (g) => new RegExp("^" + g.replace(/[.+^${}()|\\]/g, "\\$&").replace(/\*\*\//g, "\u0000").replace(/\*\*/g, "\u0001").replace(/\*/g, "[^/]*").replace(/\u0000/g, "(?:.*/)?").replace(/\u0001/g, ".*") + "$");
 const isProtected = (file) => protectedGlobs.some((g) => globRe(g).test(file));
 const config = JSON.parse(fs.readFileSync(opt("--config", path.join(path.dirname(fileURLToPath(import.meta.url)), "ladder.config.json")), "utf8"));
+// Model and effort go into a shell command line, so only plain names are allowed.
+for (const [i, tier] of config.tiers.entries())
+  for (const [family, pair] of Object.entries(tier))
+    if (!pair.every((v) => /^[\w.:-]+$/.test(v))) usage(`config: tier ${i} ${family} has a model or effort that is not a plain name: ${JSON.stringify(pair)}`);
 // The agent CLI for a tier; LADDER_AGENT_CMD replaces it (tests use a fake agent).
 const agentCmd = (family, model, effort) =>
   process.env.LADDER_AGENT_CMD ||
@@ -71,14 +81,18 @@ function attempt(n, tier, family, prev) {
     git(worktree, "add", "-A");
     git(worktree, "-c", "user.name=ladder", "-c", "user.email=ladder@localhost", "commit", "-q", "--allow-empty", "-m", `ladder: ${id} attempt ${n}`);
     const touched = git(worktree, "diff", "--name-only", base, "HEAD").split("\n").filter(Boolean);
-    const checked = spawnSync(verify, { cwd: worktree, env, shell: true, encoding: "utf8" });
+    const isProt = touched.some(isProtected);
+    // A protected change already fails the attempt; do not run a verify the agent may have edited.
+    const checked = isProt ? { status: null, stdout: "", stderr: "" } : spawnSync(verify, { cwd: worktree, env, shell: true, encoding: "utf8" });
     const verifyOut = `${checked.stdout ?? ""}${checked.stderr ?? ""}`;
+    const verifyFailed = !isProt && checked.status !== 0;
     return {
       n, tier, family, model, effort, branch,
-      protected: touched.some(isProtected),
-      passed: !touched.some(isProtected) && checked.status === 0,
-      error_sig: checked.status === 0 ? null : errorSig(verifyOut),
-      output: `${verifyOut}${ran.stdout ?? ""}${ran.stderr ?? ""}`,
+      protected: isProt,
+      passed: !isProt && ran.status === 0 && checked.status === 0,
+      error_sig: verifyFailed ? errorSig(verifyOut) : ran.status !== 0 ? `agent exited ${ran.status ?? ran.error?.code}` : null,
+      // Verify output last: the retry prompt keeps only the tail.
+      output: `${ran.stdout ?? ""}${ran.stderr ?? ""}${verifyOut}`,
       cost_usd: costOf(ran.stdout),
       diffstat: git(worktree, "diff", "--stat", base, "HEAD"),
       sec: Math.round((Date.now() - started) / 1000),
@@ -90,6 +104,7 @@ function attempt(n, tier, family, prev) {
 
 const contractTier = frontMatter.match(/^start_tier:\s*(\d+)\s*$/m)?.[1];
 const start = contractTier === undefined ? { tier: 0, by: "default" } : { tier: Number(contractTier), by: "contract" };
+if (start.tier >= config.tiers.length) usage(`${task}: start_tier ${start.tier} is past the last tier (${config.tiers.length - 1})`);
 
 // Shadow judge: ask which tier it would start at and record the answer; the run does not use it yet (M3).
 let judgeTier = null;
@@ -109,12 +124,13 @@ for (;;) {
   const line = { task: id, n: a.n, tier: a.tier, family: a.family, model: a.model, effort: a.effort, start_tier_by: start.by, judge_tier: judgeTier,
     result: a.passed ? "pass" : "fail", fail_class: next.fail_class, error_sig: a.error_sig, cost_usd: a.cost_usd, sec: a.sec };
   fs.appendFileSync(ledger, JSON.stringify(line) + "\n");
-  if (next.action === "SUCCESS" || next.action === "FAIL") break;
-  git(repo, "branch", "-D", a.branch); // keep only the branch that is reported
+  if (next.action === "SUCCESS") break;
+  git(repo, "branch", "-D", a.branch); // keep only the branch that passed
+  if (next.action === "FAIL") break;
 }
 
 const last = history.at(-1);
 const ok = next.action === "SUCCESS";
-console.log(JSON.stringify({ status: ok ? "ok" : "failed", branch: last.branch, tier: last.tier, family: last.family, attempts: history.length,
+console.log(JSON.stringify({ status: ok ? "ok" : "failed", branch: ok ? last.branch : null, tier: last.tier, family: last.family, attempts: history.length,
   cost_usd: Number(history.reduce((sum, a) => sum + a.cost_usd, 0).toFixed(4)) }));
 process.exit(ok ? 0 : 1);

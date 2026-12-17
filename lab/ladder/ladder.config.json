@@ -1,9 +1,9 @@
 {
   "tiers": [
-    { "claude": ["haiku", "low"], "codex": ["<하위 모델>", "low"] },
-    { "claude": ["haiku", "high"], "codex": ["<하위 모델>", "high"] },
-    { "claude": ["sonnet", "medium"], "codex": ["<중간 모델>", "medium"] },
-    { "claude": ["opus", "high"], "codex": ["<상위 모델>", "high"] }
+    { "claude": ["haiku", "low"] },
+    { "claude": ["haiku", "high"] },
+    { "claude": ["sonnet", "medium"] },
+    { "claude": ["opus", "high"] }
   ],
   "retries_per_tier": 2,
   "family": "claude"

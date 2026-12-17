@@ -38,8 +38,12 @@ process.stdin.on("data", (d) => (prompt += d)).on("end", () => {
   const { LADDER_MODEL: model, LADDER_EFFORT: effort, LADDER_FAMILY: family } = process.env;
   fs.writeFileSync(path.join(calls, n + ".json"), JSON.stringify({ prompt, model, effort, family }));
   const step = plan[Math.min(n, plan.length - 1)];
-  for (const [file, body] of Object.entries(step.files ?? {})) fs.writeFileSync(file, body);
+  for (const [file, body] of Object.entries(step.files ?? {})) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, body);
+  }
   if (step.stdout) process.stdout.write(step.stdout);
+  process.exitCode = step.exit ?? 0;
 });
 `;
 
@@ -62,6 +66,9 @@ function fixture(t, { plan = [FIX], config = ONE_TIER, frontMatter = "" } = {}) 
   fs.writeFileSync(path.join(root, "config.json"), JSON.stringify(config));
   return { root, repo, task: path.join(repo, "tasks", "fix-add.md") };
 }
+
+const ladderCode = (f) =>
+  spawnSync(process.execPath, [LADDER, "run", f.task, "--config", path.join(f.root, "config.json")], { cwd: f.repo, env: cleanEnv }).status;
 
 function ladder(f, env = {}, extraArgs = []) {
   const r = spawnSync(process.execPath, [LADDER, "run", f.task, "--config", path.join(f.root, "config.json"), ...extraArgs], {
@@ -122,7 +129,34 @@ test("T5: when the top tier fails too, ladder reports failed and exits 1", (t) =
   const twoTiers = { tiers: [{ claude: ["m0", "low"] }, { claude: ["m1", "high"] }], retries_per_tier: 0, family: "claude" };
   const f = fixture(t, { plan: [{ files: {} }], config: twoTiers });
   const { out, code } = ladder(f);
-  assert.deepEqual([out.status, out.attempts, out.tier, code], ["failed", 2, 1, 1]);
+  assert.deepEqual([out.status, out.attempts, out.tier, out.branch, code], ["failed", 2, 1, null, 1]);
+  assert.equal(git(f.repo, "branch", "--list", "ladder/*"), "", "a failed run leaves no branch");
+});
+
+test("T4b: the default protected glob test/** covers nested files", (t) => {
+  const f = fixture(t, { plan: [{ files: { ...FIX.files, "test/sub/a.js": "x" } }], config: { ...ONE_TIER, retries_per_tier: 0 } });
+  const { out, ledger } = ladder(f);
+  assert.equal(out.status, "failed");
+  assert.equal(ledger[0].fail_class, "protected");
+});
+
+test("T15: an agent that exits non-zero fails the attempt even when verify passes", (t) => {
+  const f = fixture(t, { plan: [{ ...FIX, exit: 42 }, FIX] });
+  const { out, ledger } = ladder(f);
+  assert.deepEqual([out.status, out.attempts, ledger[0].result], ["ok", 2, "fail"]);
+});
+
+test("T11b: the verify error survives in the retry prompt however much the agent printed", (t) => {
+  const f = fixture(t, { plan: [{ stdout: "chatter\n".repeat(100) }, FIX] });
+  const { calls } = ladder(f);
+  assert.ok(calls[1].prompt.includes("add(2, 3) should be 5"), calls[1].prompt);
+});
+
+test("bad input exits 2: a start_tier past the last tier, a model name with shell characters", (t) => {
+  const f = fixture(t, { frontMatter: "start_tier: 5\n" });
+  assert.equal(ladderCode(f), 2);
+  const g = fixture(t, { config: { ...ONE_TIER, tiers: [{ claude: ["<placeholder>", "low"] }] } });
+  assert.equal(ladderCode(g), 2);
 });
 
 test("T11: a retry prompt carries the previous attempt's error so the agent can act on it", (t) => {

@@ -15,9 +15,9 @@ TASK.md front matter:
 - `protected: ["glob", ...]`: files the agent must not change (default `["**/*.test.*", "test/**"]`).
 - `start_tier: N`: tier to start at (default 0).
 
-Tiers, retries and the budget cap per claude call are in `ladder.config.json`. Claude runs with `--permission-mode acceptEdits` inside the throwaway worktree only.
+Tiers, retries and the budget cap per claude call are in `ladder.config.json`. A tier can list a `codex` family next to `claude` (used when claude hits a usage limit); the default config has none until codex model names are confirmed. Claude runs with `--permission-mode acceptEdits` inside the throwaway worktree only.
 
-Output, one JSON line: `{"status": "ok" | "failed", "branch", "tier", "family", "attempts", "cost_usd"}`; exit code 0 ok, 1 failed, 2 bad input. The result is on `branch`: review its diff before merging, and never merge it yourself. Every attempt is logged to `.git/ladder/ledger.jsonl`.
+Output, one JSON line: `{"status": "ok" | "failed", "branch", "tier", "family", "attempts", "cost_usd"}`; exit code 0 ok, 1 failed, 2 bad input. An attempt passes only when the agent exits 0, no protected file changed, and verify exits 0. The result is on `branch` (`null` when failed: no branch is left): review its diff before merging, and never merge it yourself. Every attempt is logged to `.git/ladder/ledger.jsonl`.
 
 `--shadow-judge` runs `LADDER_JUDGE_CMD` (reads the contract on stdin, prints `{"tier": N}`) and only records its answer.
 
