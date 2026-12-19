@@ -113,6 +113,30 @@ test("every skill a skill depends on is installed where that skill can reach it"
   assert.deepEqual(missing, []);
 });
 
+test("SKILL_LIST.md does not advertise unpinned external plugin bundles", () => {
+  const doc = fs.readFileSync(path.join(REPO, "SKILL_LIST.md"), "utf8");
+  assert.equal(doc.includes("## 외부 플러그인"), false);
+  assert.equal(/\bpstack\b/.test(doc), false);
+});
+
+test("sync still links Codex skills and writes Codex rules; unused adapter stub is gone", (t) => {
+  assert.equal(fs.existsSync(path.join(REPO, "adapters", "codex")), false);
+  const home = tmp(t);
+  fs.mkdirSync(path.join(home, ".codex"), { recursive: true });
+  run("sync", "--home", home);
+  assert.deepEqual(links(path.join(home, ".codex", "skills")), skillDirs("skills"));
+  assert.ok(fs.existsSync(path.join(home, ".codex", "AGENTS.md")));
+});
+
+test("retro encodes a mistake as a check before a Learned rules line", () => {
+  const body = fs.readFileSync(path.join(REPO, "skills", "retro", "SKILL.md"), "utf8");
+  const mistakes = body.slice(body.indexOf("**Mistakes.**"), body.indexOf("**Unused skills.**"));
+  assert.match(mistakes, /deterministic check/);
+  assert.match(mistakes, /Only when that check cannot be written/);
+  assert.match(mistakes, /Review by YYYY-MM-DD/);
+  assert.ok(mistakes.indexOf("deterministic check") < mistakes.indexOf("Learned rules"));
+});
+
 test("usage hook records harness skills, and unused lists skills idle for 30 days", (t) => {
   const home = tmp(t);
   const env = { ...process.env, HOME: home, USERPROFILE: home };

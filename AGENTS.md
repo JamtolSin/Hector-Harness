@@ -14,6 +14,6 @@ Applies to every project. A project's own AGENTS.md is more specific and wins on
 - Prefer CLIs (`gh`, `rg`, `uv`) over MCP servers when both work.
 
 ## Learned rules
-<!-- One line per past mistake that applies everywhere.
-     Format: - YYYY-MM-DD: rule (what went wrong) -->
+<!-- Prefer a test, lint rule, or check. Add a prose line only when that check cannot be written.
+     Format: - YYYY-MM-DD: rule (what went wrong). Review by YYYY-MM-DD -->
 - 2026-12-08: State the scope (project or global) when changing setup.
