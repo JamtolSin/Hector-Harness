@@ -20,7 +20,7 @@
 | [tdd](skills/tdd/SKILL.md) | 구현 · 테스트&검증 | 공개 인터페이스를 검증하는 테스트를 먼저 작성하고 red-green 사이클로 기능 구현 또는 버그 수정 (인터페이스 설계는 `codebase-design` 참고) | "$tdd로 실패하는 테스트부터 작성해 이 버그를 고쳐줘" |
 | [coder](skills/coder/SKILL.md) | 구현 | 작업 계약(`TASK.md`)을 작업 브랜치에서 증거 붙은 PR까지 진행. 혼자면 작업 1개 = PR 1개, 오케스트레이터 아래면 서브에이전트는 브랜치만 올리고 오케스트레이터가 묶음당 PR 1개. 머지는 사용자 | "coder로 docs/tasks/<id>.md 해줘", "coder 오케스트레이터로 A10~A12 묶음 진행해줘" |
 | [ponytail](skills/ponytail/SKILL.md) | 구현 | 필요 없는 것은 만들지 않고 가장 작은 완전한 변경으로 구현. 답 끝에 빠뜨린 것과 위험을 한두 줄로 적음. 레벨 lite/full/ultra | "ponytail로 이거 구현해줘", "/ponytail ultra" |
-| [retro](skills/retro/SKILL.md) | 회고 | 세션의 실수를 Learned rules 한 줄로 제안하고, 30일 미사용 스킬과 30일 지난 Learned rules를 정리 후보로 제시. 승인한 것만 반영 (`harness` 스킬로 HARNESS를 찾고 삭제) | "회고하자", "retro 해줘" |
+| [retro](skills/retro/SKILL.md) | 회고 | 세션의 실수는 먼저 테스트·린트·검사로 막고, 검사가 불가능할 때만 검토일이 있는 Learned rules 한 줄을 제안. 30일 미사용 스킬과 30일 지난 Learned rules를 정리 후보로 제시. 승인한 것만 반영 (`harness` 스킬로 HARNESS를 찾고 삭제) | "회고하자", "retro 해줘" |
 
 ## lab/ (전역 아님: 시험 중이거나 프로젝트 전용)
 
@@ -36,19 +36,6 @@
 | [obsidian-cli](lab/obsidian-cli/SKILL.md) | 실행 중인 Obsidian의 노트·작업 관리와 플러그인 디버깅 | 프로젝트 전용 |
 | [obsidian-headless](lab/obsidian-headless/SKILL.md) | 데스크톱 앱 없이 CLI로 Sync·Publish 관리 | 프로젝트 전용 |
 | [obsidian-markdown](lab/obsidian-markdown/SKILL.md) | 위키링크·임베드·콜아웃·속성을 포함한 노트 작성 | 프로젝트 전용 |
-
-## 외부 플러그인 (harness 밖)
-
-스킬 폴더가 아니라 agent·훅까지 딸린 Claude Code 플러그인이라 harness로 링크하지 않는다. 업스트림 브랜치를 따라가므로 SHA 고정은 안 된다.
-
-- 전역(모든 프로젝트): 아래 명령에서 `--scope project`를 빼고 실행한다 (기본값 user).
-- 프로젝트 전용: 그 프로젝트 폴더에서 아래를 실행하고 `.claude/settings.json`을 커밋하면, 그 프로젝트를 연 사람에게 Claude Code가 설치를 묻는다.
-
-- `pstack` (Lauren Tan, Claude 포트 Michael Denyer): 라우터 `poteto-mode`와 스킬 약 69개. 필요 CLI: `bun`, `gh` (statechart는 `mise` 또는 `elan`, Java). PR 자동 병합 해제·머지 큐 제거, 툴체인 다운로드를 하는 스크립트가 있다. [michael-denyer/pstack-claude](https://github.com/michael-denyer/pstack-claude)
-  ```
-  claude plugin marketplace add michael-denyer/pstack-claude --scope project
-  claude plugin install pstack@pstack-claude --scope project
-  ```
 
 ## 출처
 

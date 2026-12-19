@@ -27,4 +27,5 @@
 - `tests/`: ...
 
 ## Learned rules
-<!-- Mistakes specific to this project. Format: - YYYY-MM-DD: rule (what went wrong) -->
+<!-- Prefer a test, lint rule, or check. Add a prose line only when that check cannot be written.
+     Format: - YYYY-MM-DD: rule (what went wrong). Review by YYYY-MM-DD -->
