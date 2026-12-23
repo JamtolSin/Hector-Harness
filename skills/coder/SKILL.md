@@ -1,23 +1,32 @@
 ---
 name: coder
-description: Run one delegated coding task from a task contract, on its own branch, up to a pull request with evidence. Never merges. Use when given a task contract (`docs/tasks/<id>.md`, or a SecondBrain coder request), or told "coder로 <task> 해줘".
+description: Run delegated coding tasks from task contracts on work branches, up to a pull request with evidence. Never merges to the default branch. Alone, one task is one PR. Under an orchestrator, sub-agents push their task branch only and the orchestrator merges the branches into one integration branch and opens one PR per batch. Use when given a task contract (`docs/tasks/<id>.md`, or a SecondBrain coder request), told "coder로 <task> 해줘", or when orchestrating several coding sub-agents.
 ---
 
 # Coder
 
-One session, one task, one branch, one PR. The user merges.
+## 0. Mode
+
+| Mode | When | Branch | PR |
+|---|---|---|---|
+| Standalone | one agent, one task, no orchestrator | `task/<id>` from default branch | 1 per task, you open it |
+| Sub-agent | the instruction names an integration branch | `task/<id>` from that integration branch | none. Report to the orchestrator (§6.2) |
+| Orchestrator | you run sub-agents on several tasks | integration branch `batch/<n>-<name>` from default branch | 1 per batch, you open it (§7) |
+
+- Repo `AGENTS.md` naming wins over the names above.
+- No integration branch in the instruction and no orchestrator: Standalone.
 
 ## 1. Check the contract
 - Read the task contract. Format: `TASK.md` in this folder. A repo may use its own headings (e.g. 목표, 소유 파일, 테스트, 완료 조건); map them.
-- Required: Goal, Done when (each item checkable true/false), Allowed paths, Required checks. One missing or vague: write no code. Report what is missing (step 6) and stop.
-- Optional: Out of scope (default: everything outside Allowed paths), Stop when (default: step 5).
+- Required: Goal, Done when (each item checkable true/false), Allowed paths, Required checks. One missing or vague: write no code. Report what is missing (§6) and stop.
+- Optional: Out of scope (default: everything outside Allowed paths), Stop when (default: §5).
 - Read the repo's `AGENTS.md` (Commands, Boundaries). Its branch, PR and file-ownership rules win over this skill. No test or E2E command there or in the contract: stop.
 
 ## 2. Isolate
-- Branch (repo naming, else `task/<id>`) or a worktree, from the latest default branch. Never work on the default branch.
+- Branch or worktree per §0, from the latest base. Never work on the default branch.
 - Change only Allowed paths.
 - Stop before: another path, a new dependency, a change to a public interface, schema or data format not in the contract.
-- No secrets in code, commits, logs, PR text or notes.
+- No secrets in code, commits, logs, PR text, reports or notes.
 
 ## 3. Build
 - Load the `ponytail` skill (if your agent has no skill tool, read `../ponytail/SKILL.md`). For new logic or a bug fix, also the `tdd` skill (`../tdd/SKILL.md`).
@@ -26,22 +35,22 @@ One session, one task, one branch, one PR. The user merges.
 
 ## 4. Verify
 - Run every Required check and the repo's E2E command.
-- Keep each exact command and the last lines of its output for the PR.
+- Keep each exact command and the last lines of its output for the report.
 
 ## 5. Stop when
 - the same fix fails twice;
 - a Stop when item in the contract happens;
 - the work needs a decision the contract does not give (nobody is there to answer).
 
-Then push what is worth keeping as a draft PR and write what blocked you. Do not guess past it.
+Then push what is worth keeping and hand off (§6) with what blocked you. Do not guess past it.
 
 ## 6. Hand off
-- Push the branch and open a PR: draft if any Done when item is unmet.
-- Never merge, push to the default branch, force-push or rewrite pushed history.
-- PR body:
+- Never merge into the default branch, push to it, force-push or rewrite pushed history.
+- Report body (PR body in Standalone, message to the orchestrator as Sub-agent):
 
 ```
 Task: <id> (<contract path>)
+Branch: <branch> @ <commit>
 Done when: one line per item, ✓ or ✗
 Changed: paths
 Commands run: command -> result
@@ -50,5 +59,34 @@ Revert: how to undo (revert commit / close PR)
 Open: decisions the user must make
 ```
 
-- The task came from the SecondBrain vault and `$SECONDBRAIN_VAULT` points to it: also follow `agents/coder/AGENT.md` there (result note, runs, retro). Otherwise the PR is the only output; say so in the PR.
+### 6.1 Standalone
+- Push the branch and open a PR: draft if any Done when item is unmet.
+- Review fixes: push to the same branch, same PR. Never a second PR for the same task.
+
+### 6.2 Sub-agent
+- Push the task branch only. Do not open a PR.
+- Send the report body to the orchestrator. Blocked: say so in `Open`.
+- Review fixes: push to the same task branch, then report again.
+- A shared change landed on the integration branch: `git merge` it into the task branch. No rebase.
+
+### 6.3 Both
+- The task came from the SecondBrain vault and `$SECONDBRAIN_VAULT` points to it: also follow `agents/coder/AGENT.md` there (result note, runs, retro). Otherwise the PR (or the batch PR) is the only output; say so.
 - After a correction from the user, or the project's last task: run the `retro` skill.
+
+## 7. Orchestrator
+- Batch: tasks started together that the next step depends on (order in the repo's `docs/tasks/README.md`). One batch = one integration branch = one PR.
+- Create the integration branch from the latest default branch and push it.
+- Each sub-agent gets: contract path, task branch name, integration branch, "do not open a PR", the report body (§6).
+- Per task branch, before merging it:
+  - `git diff --name-only <integration>...<task branch>` inside Allowed paths;
+  - Required checks re-run, report read;
+  - review comments fixed on the same task branch.
+- Merge: `git merge --no-ff <task branch>` into the integration branch, in dependency order.
+- Conflict in shared files: resolve it yourself. Conflict in owned files: send it back to the owner.
+- Shared-file change: a separate `[공용] <what>` commit on the integration branch, not a separate PR. Listed in the PR body.
+- Open the PR when every task of the batch is merged and all Required checks and the E2E command pass on the integration branch. Draft earlier only when blocked.
+- PR title: repo naming, else `[<first id>~<last id>] <batch name>`.
+- PR body: one §6 block per task, then `Shared changes`, then `Commands run` on the integration branch.
+- Fixes after the PR is open: push to the integration branch (same PR). Follow-ups after it is merged: next batch's PR. Never one PR per follow-up.
+- Merging the batch PR into the default branch: the user's, unless the user's own orchestrator prompt gives it to you.
+- After the merge: delete the batch's task branches and the integration branch.
