@@ -1,0 +1,11 @@
+{
+  "hostname": "127.0.0.1",
+  "port": 10100,
+  "defaultProvider": "mistral-vibe-acp",
+  "providers": {
+    "mistral-vibe-acp": {
+      "adapter": "vibe-acp",
+      "baseUrl": "https://docs.mistral.ai/vibe/code/use-vibe-in-other-ides"
+    }
+  }
+}
