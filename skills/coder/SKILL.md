@@ -74,6 +74,18 @@ Open: decisions the user must make
 - After a correction from the user, or the project's last task: run the `retro` skill.
 
 ## 7. Orchestrator
+
+### Vibe worker selection
+
+When coding delegation is authorized and Vibe is available, keep planning, review and final verification with the orchestrator (e.g. Astra or Opus). Use this for single delegated tasks too. Workers never delegate again.
+
+1. Before dispatch, choose a stable kind (`bugfix`, `feature`, `refactor`, `test`, `docs`) and base difficulty. Start at 1 and add one each for cross-module changes, uncertain diagnosis and compatibility or state risks. Keep the original base for feedback.
+2. From the isolated task checkout run `node <skill-dir>/route.mjs run KIND BASE "scoped task and allowed paths" -- node verify.mjs`. Resolve the script relative to this skill. Substitute a trusted acceptance command and arguments, without shell syntax. Use only where Vibe CLI delegation and auto-accepting file edits are authorized. Honor explicit model choices and host rules.
+3. The verifier must exit 0 for acceptance, 1 for correctable failure and 2+ for infrastructure errors. Only the last 3000 characters of stdout go to Vibe on retry. Keep diagnostics secret-free and put the verifier outside worker control. The runner records one sample automatically, counting returned deliveries after the initial submission. Never record it again. Exit 0 still requires final review and E2E. On a printed failed result after three corrections, re-pick. On `orchestrator` take over. Investigate tool errors before retrying.
+   For manual delegation only, use `node <skill-dir>/route.mjs pick KIND BASE` and after verification `node <skill-dir>/route.mjs record KIND BASE ACTUAL_ALIAS FIXES` once. Exclude changed requirements and infrastructure errors.
+4. Two first-pass successes lower the recommendation one tier, 1–2 corrections retain the worker, 3+ or failure raise it. The initial order is a heuristic. History is shared across projects by kind and base in `~/.hector-harness/routing.jsonl`. Set `HECTOR_ROUTER_DIR` for isolated history.
+
+### Batch workflow
 - Batch: tasks started together that the next step depends on (order in the repo's `docs/tasks/README.md`). One batch = one integration branch = one PR.
 - Create the integration branch from the latest default branch and push it.
 - Each sub-agent gets: contract path, task branch name, integration branch, "do not open a PR", the report body (§6).
