@@ -1,6 +1,6 @@
 ---
 name: coder
-description: Run delegated coding tasks from task contracts on work branches, up to a pull request with evidence. Never merges to the default branch. Alone, one task is one PR. Under an orchestrator, sub-agents push their task branch only and the orchestrator merges the branches into one integration branch and opens one PR per batch. Use when given a task contract (`docs/tasks/<id>.md`, or a SecondBrain coder request), told "coder로 <task> 해줘", or when orchestrating several coding sub-agents.
+description: Route any code implementation (feature, bug fix, refactor, tests) to a Mistral Vibe worker model picked by difficulty (Mistral, DeepSeek, GLM). Also run delegated coding tasks from task contracts on work branches, up to a pull request with evidence. Never merges to the default branch. Alone, one task is one PR. Under an orchestrator, sub-agents push their task branch only and the orchestrator merges the branches into one integration branch and opens one PR per batch. Use for every coding request beyond a one-line edit, when given a task contract (`docs/tasks/<id>.md`, or a SecondBrain coder request), told "coder로 <task> 해줘", or when orchestrating several coding sub-agents.
 ---
 
 # Coder
@@ -75,16 +75,6 @@ Open: decisions the user must make
 
 ## 7. Orchestrator
 
-### Vibe worker selection
-
-When coding delegation is authorized and Vibe is available, keep planning, review and final verification with the orchestrator (e.g. Astra or Opus). Use this for single delegated tasks too. Workers never delegate again.
-
-1. Before dispatch, choose a stable kind (`bugfix`, `feature`, `refactor`, `test`, `docs`) and base difficulty. Start at 1 and add one each for cross-module changes, uncertain diagnosis and compatibility or state risks. Keep the original base for feedback.
-2. From the isolated task checkout run `node <skill-dir>/route.mjs run KIND BASE "scoped task and allowed paths" -- node verify.mjs`. Resolve the script relative to this skill. Substitute a trusted acceptance command and arguments, without shell syntax. Use only where Vibe CLI delegation and auto-accepting file edits are authorized. Honor explicit model choices and host rules.
-3. The verifier must exit 0 for acceptance, 1 for correctable failure and 2+ for infrastructure errors. Only the last 3000 characters of stdout go to Vibe on retry. Keep diagnostics secret-free and put the verifier outside worker control. The runner records one sample automatically, counting returned deliveries after the initial submission. Never record it again. Exit 0 still requires final review and E2E. On a printed failed result after three corrections, re-pick. On `orchestrator` take over. Investigate tool errors before retrying.
-   For manual delegation only, use `node <skill-dir>/route.mjs pick KIND BASE` and after verification `node <skill-dir>/route.mjs record KIND BASE ACTUAL_ALIAS FIXES` once. Exclude changed requirements and infrastructure errors.
-4. Two first-pass successes lower the recommendation one tier, 1–2 corrections retain the worker, 3+ or failure raise it. The initial order is a heuristic. History is shared across projects by kind and base in `~/.hector-harness/routing.jsonl`. Set `HECTOR_ROUTER_DIR` for isolated history.
-
 ### Batch workflow
 - Batch: tasks started together that the next step depends on (order in the repo's `docs/tasks/README.md`). One batch = one integration branch = one PR.
 - Create the integration branch from the latest default branch and push it.
@@ -102,3 +92,17 @@ When coding delegation is authorized and Vibe is available, keep planning, revie
 - Fixes after the PR is open: push to the integration branch (same PR). Follow-ups after it is merged: next batch's PR. Never one PR per follow-up.
 - Merging the batch PR into the default branch: the user's, unless the user's own orchestrator prompt gives it to you.
 - After the merge: delete the batch's task branches and the integration branch.
+
+## Vibe worker selection
+
+For any code implementation, with or without a task contract. Without one, skip §0–§7: no branch or PR is implied. Global `AGENTS.md` authorizes it and names the exceptions. Keep planning, review and final verification with the orchestrator (e.g. Astra or Opus). Workers never delegate again.
+
+1. Before dispatch, choose a stable kind (`bugfix`, `feature`, `refactor`, `test`, `docs`) and base difficulty. Start at 1 and add one each for cross-module changes, uncertain diagnosis and compatibility or state risks. Keep the original base for feedback.
+   - **Safety rule, permission or matching logic, or a design choice**: before any code, have one independent strong model attack the written rule with concrete cases. Put every case it finds into one task.
+   - **Next stage or feature that touches other files**: start it now in its own worktree instead of waiting for this review to end.
+2. Dispatch. Do not edit the same files while the worker runs. Honor explicit model choices.
+   - **In T3 Code** (the `delegate_task` tool exists, possibly deferred): run `node <skill-dir>/route.mjs pick KIND BASE`, then call `delegate_task` with `target: {providerInstanceId: "acpRegistry_mistral_vibe", model: <next>, options: {thinking: <thinking>}}`, both from the `pick` output. Use `high` for safety rules whatever the base. The task text holds the goal, allowed paths, the check to pass, and "Do not delegate, commit or publish." Verify the result yourself. Send corrections to the same child with `t3_thread_send`, at most three. If a review finds a new hole in the same rule after one correction, stop adding exceptions: replace the rule with a simpler one and dispatch that as a new task. Then run `node <skill-dir>/route.mjs record KIND BASE <next> FIXES` once: FIXES is the number of corrections, or `failed`.
+   - **Elsewhere**: from the task checkout run `node <skill-dir>/route.mjs run KIND BASE "scoped task and allowed paths" -- node verify.mjs`. Substitute a trusted acceptance command and arguments, without shell syntax. It records the sample itself. Never record it again.
+3. For `run`, the verifier must exit 0 for acceptance, 1 for correctable failure and 2+ for infrastructure errors. Only the last 3000 characters of stdout go to Vibe on retry. Keep diagnostics secret-free and put the verifier outside worker control. Exit 0 still requires final review and E2E.
+4. On `failed`, re-pick. On `orchestrator` take over. Investigate tool errors before retrying. Do not record changed requirements or infrastructure errors.
+5. Two first-pass successes lower the recommendation one tier, 1–2 corrections retain the worker, 3+ or failure raise it. The initial order is a heuristic. History is shared across projects by kind and base in `~/.hector-harness/routing.jsonl`. Always write it there, even when the user limits the work to one folder: it is harness state, not project files. `HECTOR_ROUTER_DIR` is for the router's own tests only.

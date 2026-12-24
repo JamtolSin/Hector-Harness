@@ -52,4 +52,9 @@ test('Vibe learns from verified deliveries within one kind and base', t => {
   assert.equal(record(glm, 'failed'), 'orchestrator')
   assert.equal(run('pick', 'feature', '3'), deep)
   assert.equal(run('pick', 'bugfix', '2'), flash)
+  // Without an explicit value the worker runs at its own default, which is high for most models.
+  const thinking = base => JSON.parse(execFileSync(process.execPath, [script, 'pick', 'docs', base], {
+    env: { ...process.env, HECTOR_ROUTER_DIR: dir }
+  })).thinking
+  assert.deepEqual(['1', '2', '3', '4'].map(thinking), ['low', 'low', 'high', 'high'])
 })

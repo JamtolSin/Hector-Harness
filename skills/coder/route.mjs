@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 
 // Initial routing order, adjustable independently of the recorded aliases.
-const models = ['mistral-5-0-nano', 'mistral-5-0-flash', 'deepseek-v4-1-flash-1017', 'glm-5-3']
+const models = ['mistral-5-0-nano', 'mistral-5-0-flash', 'deepseek-v4-1-flash-1017', 'zai-glm-5-3']
 const [action, kind, base, ...params] = process.argv.slice(2)
 const [task, separator, check, ...args] = params
 const [model, result] = params
@@ -39,7 +39,7 @@ for (const line of rows) {
   else score = tier
 }
 const next = models[Math.ceil(score) - 1] ?? 'orchestrator'
-console.log(JSON.stringify({ kind, base: Number(base), score, samples, next }))
+console.log(JSON.stringify({ kind, base: Number(base), score, samples, next, thinking: Number(base) >= 3 ? 'high' : 'low' }))
 if (action === 'run') {
   if (next === 'orchestrator') process.exit(2)
   let feedback = ''
