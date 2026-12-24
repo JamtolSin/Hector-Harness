@@ -139,10 +139,16 @@ function removeRules() {
   }
 }
 
-// ---- hooks (Claude Code): only entries whose command mentions this folder are ours
+// ---- hooks (Claude Code and Codex, same format): only entries whose command mentions this folder are ours
 function setHooks(add) {
   log("Hooks (Claude Code)");
-  const file = path.join(HOME, ".claude", "settings.json");
+  mergeHooks(path.join(HOME, ".claude", "settings.json"), add);
+  if (!fs.existsSync(path.join(HOME, ".codex"))) return;
+  log("Hooks (Codex)");
+  // the other hooks read Claude Code's tool input, so Codex gets the routing hook only
+  if (mergeHooks(path.join(HOME, ".codex", "hooks.json"), add, "/hooks/routing.mjs") && add) step("Codex skips new or changed hooks until you trust them: run codex, then /hooks");
+}
+function mergeHooks(file, add, only = "") {
   const raw = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
   const settings = raw.trim() ? JSON.parse(raw) : {};
   const hooks = settings.hooks || {};
@@ -153,7 +159,8 @@ function setHooks(add) {
     const adapter = path.join(HARNESS, "adapters", "claude", "settings.json");
     const a = fs.existsSync(adapter) ? fs.readFileSync(adapter, "utf8").trim() : "";
     const extra = a ? JSON.parse(a.replaceAll("{{HARNESS}}", FWD)).hooks || {} : {};
-    for (const [ev, groups] of Object.entries(extra)) hooks[ev] = [...(hooks[ev] || []), ...groups];
+    for (const [ev, groups] of Object.entries(extra))
+      hooks[ev] = [...(hooks[ev] || []), ...groups.filter((g) => g.hooks.some((h) => h.command.includes(only)))];
   }
   for (const ev of Object.keys(hooks)) if (!hooks[ev].length) delete hooks[ev];
   if (Object.keys(hooks).length) settings.hooks = hooks; else delete settings.hooks;
@@ -163,7 +170,8 @@ function setHooks(add) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   if (raw) fs.copyFileSync(file, file + ".bak");
   fs.writeFileSync(file, out);
-  step(`updated hooks in ${file}${raw ? " (backup: settings.json.bak)" : ""}`);
+  step(`updated hooks in ${file}${raw ? ` (backup: ${path.basename(file)}.bak)` : ""}`);
+  return true;
 }
 
 // ---- auto-sync on git pull/checkout (real home only, so test runs never touch the repo config)

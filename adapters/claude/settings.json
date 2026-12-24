@@ -2,7 +2,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "mcp__t3-code__delegate_task|Bash|PowerShell",
+        "matcher": "mcp__t3[-_]code.*__delegate_task|Bash|PowerShell",
         "hooks": [
           { "type": "command", "command": "node \"{{HARNESS}}/hooks/routing.mjs\"" }
         ]
@@ -22,7 +22,7 @@
         ]
       },
       {
-        "matcher": "mcp__t3-code__delegate_task|mcp__t3-code__t3_thread_send",
+        "matcher": "mcp__t3[-_]code.*__(delegate_task|t3_thread_send)",
         "hooks": [
           { "type": "command", "command": "node \"{{HARNESS}}/hooks/routing.mjs\"" }
         ]

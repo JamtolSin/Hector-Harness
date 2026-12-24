@@ -1,4 +1,4 @@
-// Claude Code hook (PreToolUse and PostToolUse): a Vibe code delegation must use the model that
+// Claude Code and Codex hook (PreToolUse and PostToolUse): a Vibe code delegation must use the model that
 // route.mjs picks, and a finished delegation gets its sample recorded before the main agent commits.
 // It runs in every project, so any surprise answers allow after one stderr line.
 import fs from "node:fs";
@@ -10,6 +10,8 @@ import { fileURLToPath } from "node:url";
 
 const ROUTE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "skills", "coder", "route.mjs");
 const PENDING = path.join(process.env.HECTOR_ROUTER_DIR || path.join(os.homedir(), ".hector-harness"), "pending");
+// Claude Code names the server t3-code; Codex writes t3_code, with a suffix in some sessions.
+const T3_TOOL = /^mcp__t3[-_]code\w*__(delegate_task|t3_thread_send)$/;
 const VIBE = "acpRegistry_mistral_vibe";
 const IGNORED = ["research", "review", "design"];
 const KINDS = "bugfix|feature|refactor|test|docs";
@@ -131,10 +133,12 @@ function delivered(file, taskIds) {
     if (!hits.length) continue;
     let row;
     try { row = JSON.parse(line); } catch { continue; }
-    if (row?.type !== "user") continue;
-    const content = row.message?.content;
+    // Claude Code: {type: "user", message}; Codex: {type: "response_item", payload: {type: "message", role: "user"}}
+    const message = row?.type === "user" ? row.message : row?.type === "response_item" && row.payload?.role === "user" ? row.payload : null;
+    if (!message) continue;
+    const content = message.content;
     const texts = typeof content === "string" ? [content]
-      : Array.isArray(content) ? content.filter((block) => block?.type === "text").map((block) => block.text) : [];
+      : Array.isArray(content) ? content.filter((block) => ["text", "input_text"].includes(block?.type)).map((block) => block.text) : [];
     for (const id of hits)
       if (texts.some((text) => typeof text === "string" && text.startsWith(`Delegated task ${id} `))) done.add(id);
   }
@@ -164,13 +168,14 @@ function run(input) {
   const tool = input.tool_name;
   const data = input.tool_input || {};
   const event = input.hook_event_name;
-  if (tool === "mcp__t3-code__delegate_task" && vibe(data)) {
+  const t3 = String(tool).match(T3_TOOL)?.[1];
+  if (t3 === "delegate_task" && vibe(data)) {
     const plan = planned(data);
     if (event === "PreToolUse") return preTool(data, plan);
     if (event === "PostToolUse") return recordDelegation(input, data, plan);
     return allow();
   }
-  if (tool === "mcp__t3-code__t3_thread_send" && event === "PostToolUse") return recordCorrection(input);
+  if (t3 === "t3_thread_send" && event === "PostToolUse") return recordCorrection(input);
   if (["Bash", "PowerShell"].includes(tool) && event === "PreToolUse" && commits(data.command)) return guard(input);
   return allow();
 }

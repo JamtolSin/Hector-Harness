@@ -131,6 +131,24 @@ test("sync still links Codex skills and writes Codex rules; unused adapter stub 
   assert.ok(fs.existsSync(path.join(home, ".codex", "AGENTS.md")));
 });
 
+test("Codex gets the routing hook only, beside the user's own hooks", (t) => {
+  const home = tmp(t), file = path.join(home, ".codex", "hooks.json");
+  run("sync", "--home", home);
+  assert.equal(fs.existsSync(path.join(home, ".codex")), false);
+  fs.mkdirSync(path.join(home, ".codex"));
+  const own = { hooks: { Stop: [{ hooks: [{ type: "command", command: "own" }] }] } };
+  fs.writeFileSync(file, JSON.stringify(own));
+  run("sync", "--home", home);
+  const synced = fs.readFileSync(file, "utf8"), hooks = JSON.parse(synced).hooks;
+  assert.deepEqual(Object.keys(hooks).sort(), ["PostToolUse", "PreToolUse", "Stop"]);
+  for (const ev of ["PreToolUse", "PostToolUse"])
+    assert.ok(hooks[ev].length === 1 && hooks[ev][0].hooks[0].command.includes("/hooks/routing.mjs"), ev);
+  run("sync", "--home", home);
+  assert.equal(fs.readFileSync(file, "utf8"), synced);
+  run("uninstall", "--home", home);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), own);
+});
+
 test("retro encodes a mistake as a check before a Learned rules line", () => {
   const body = fs.readFileSync(path.join(REPO, "skills", "retro", "SKILL.md"), "utf8");
   const mistakes = body.slice(body.indexOf("**Mistakes.**"), body.indexOf("**Unused skills.**"));

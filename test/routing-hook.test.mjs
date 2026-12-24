@@ -72,6 +72,19 @@ test('a Vibe code delegation must use the model the router picks', t => {
   allow(pre(delegation({ model: 'mistral-5-0-nano', provider: 'other-provider' })))
 })
 
+test('Codex tool names and transcript rows are checked like those of Claude Code', t => {
+  const { transcript, event, allow, refused, commit } = setup(t)
+  for (const server of ['t3_code', 't3_code_direct'])
+    assert.match(refused(event('PreToolUse', `mcp__${server}__delegate_task`, delegation({ model: 'mistral-5-0-nano' }))), /mistral-5-0-flash/)
+  const taskId = 'node:delegated-task:codex'
+  allow(event('PostToolUse', 'mcp__t3_code_direct__delegate_task', delegation(),
+    { content: [{ type: 'text', text: JSON.stringify({ taskId, childThreadId: 'thread-x', latestTerminalStatus: null }) }] }))
+  allow(commit())
+  writeFileSync(transcript, JSON.stringify({ type: 'response_item', payload: { type: 'message', role: 'user',
+    content: [{ type: 'input_text', text: `Delegated task ${taskId} done` }] } }) + '\n')
+  assert.match(refused(commit()), new RegExp(`record ${digest(taskId)} `))
+})
+
 test('an exhausted router refuses and names the way out', t => {
   const { dir, event, refused } = setup(t)
   writeFileSync(join(dir, 'routing.jsonl'), JSON.stringify({ kind: 'refactor', base: '4', model: 'zai-glm-5-3', result: 'failed' }) + '\n')
