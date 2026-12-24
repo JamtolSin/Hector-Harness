@@ -29,7 +29,7 @@ if (shard === undefined) {
         for (const key of ["NODE_TEST_CONTEXT", "NODE_TEST_IPC", "NODE_TEST_ID"]) delete env[key];
         const expected = Array.from({ length: testIndex }, (_, i) => i).filter((i) => shardFor(i) === index).length;
         try {
-          const { stdout, stderr } = await execFileAsync(process.execPath, [fileURLToPath(import.meta.url)], {
+          const { stdout, stderr } = await execFileAsync(process.execPath, ["--test-reporter=spec", fileURLToPath(import.meta.url)], {
             env, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, timeout: 110000,
           });
           assert.equal(Number(stdout.match(/ℹ tests (\d+)/)?.[1]), expected, stderr || stdout);
@@ -288,7 +288,16 @@ test("the installed command works normally and with git but no node in PATH", (t
   assertAllowed(f.commit("Add normal PATH coverage"));
   const entries = process.env.PATH.split(path.delimiter).filter((dir) =>
     !["node", "node.exe", "node.cmd", "node.bat"].some((name) => fs.existsSync(path.join(dir, name))));
-  const env = { ...f.env, PATH: entries.join(path.delimiter) };
+  let pathEntries = entries;
+  if (os.platform() !== "win32" && !entries.some((dir) => fs.existsSync(path.join(dir, "git")))) {
+    // Dropping node dirs can also drop git (e.g. /usr/bin holds both); keep git via a symlink.
+    const gitDir = path.join(f.root, "git-bin");
+    fs.mkdirSync(gitDir);
+    const realGit = process.env.PATH.split(path.delimiter).map((dir) => path.join(dir, "git")).find((p) => fs.existsSync(p));
+    fs.symlinkSync(realGit, path.join(gitDir, "git"));
+    pathEntries = [gitDir, ...entries];
+  }
+  const env = { ...f.env, PATH: pathEntries.join(path.delimiter) };
   assert.equal(spawnSync("git", ["--version"], { env }).status, 0);
   const node = spawnSync("node", ["--version"], { env });
   assert.ok(node.error || node.status !== 0, "node is still in PATH");
