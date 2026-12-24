@@ -4,7 +4,7 @@
 
 ## skills/ (전역: 모든 에이전트에 링크됨)
 
-단계: 구상 → 구현 → 리뷰 → 테스트&검증 → 회고. 훅: 구현에 `hooks/format.mjs`(작성한 파일 포맷), 이 레포의 테스트&검증에 `.githooks/pre-commit`(`node --test`), 회고에 `hooks/usage.mjs`(스킬 사용일 기록).
+단계: 구상 → 구현 → 리뷰 → 테스트&검증 → 회고. 훅: 구현에 `hooks/format.mjs`(작성한 파일 포맷)와 `hooks/routing.mjs`(Vibe 모델 선택과 위임 기록 확인), 이 레포의 테스트&검증에 `.githooks/pre-commit`(`node --test`), 회고에 `hooks/usage.mjs`(스킬 사용일 기록).
 
 | 스킬 | 단계 | 하는 일 | 이렇게 시키면 됨 |
 |---|---|---|---|
