@@ -15,23 +15,24 @@ test('automatic verification records one terminal sample and excludes tool error
     import { syncBuiltinESMExports } from 'node:module'
     const original = cp.spawnSync
     cp.spawnSync = (cmd, args, options) => cmd === 'vibe'
-      ? { status: Number(process.env.WORKER) }
+      ? { status: args[args.indexOf('--thinking') + 1] === process.env.THINKING ? Number(process.env.WORKER) : 1 }
       : original(cmd, args, options)
     syncBuiltinESMExports()
   `
   const preload = 'data:text/javascript,' + encodeURIComponent(stub)
-  function run(status, worker = 0) {
-    return spawnSync(process.execPath, ['--import', preload, script, 'run', 'test', '2', 'task',
+  function run(status, worker = 0, base = '2') {
+    return spawnSync(process.execPath, ['--import', preload, script, 'run', 'test', base, 'task',
       '--', process.execPath, '-e', 'process.exit(' + status + ')'], {
-      env: { ...process.env, HECTOR_ROUTER_DIR: dir, WORKER: String(worker) }
+      env: { ...process.env, HECTOR_ROUTER_DIR: dir, WORKER: String(worker), THINKING: Number(base) >= 3 ? 'high' : 'low' }
     }).status
   }
   assert.equal(run(0), 0)
   assert.equal(run(2), 1)
   assert.equal(run(0, 1), 1)
   assert.equal(run(1), 1)
+  assert.equal(run(0, 0, '3'), 0)
   const rows = readFileSync(join(dir, 'routing.jsonl'), 'utf8').trim().split('\n').map(JSON.parse)
-  assert.deepEqual(rows.map(r => [r.result, r.fixes]), [['0', 0], ['failed', 3]])
+  assert.deepEqual(rows.map(r => [r.base, r.result, r.fixes]), [['2', '0', 0], ['2', 'failed', 3], ['3', '0', 0]])
 })
 
 test('Vibe learns from verified deliveries within one kind and base', t => {
@@ -57,4 +58,11 @@ test('Vibe learns from verified deliveries within one kind and base', t => {
     env: { ...process.env, HECTOR_ROUTER_DIR: dir }
   })).thinking
   assert.deepEqual(['1', '2', '3', '4'].map(thinking), ['low', 'low', 'high', 'high'])
+  const invalid = (...args) => spawnSync(process.execPath, [script, ...args], {
+    env: { ...process.env, HECTOR_ROUTER_DIR: dir }
+  })
+  const before = readFileSync(join(dir, 'routing.jsonl'), 'utf8')
+  assert.equal(invalid('pick', 'fix', '3').status, 1)
+  assert.equal(invalid('record', 'fix', '3', deep, '0').status, 1)
+  assert.equal(readFileSync(join(dir, 'routing.jsonl'), 'utf8'), before)
 })

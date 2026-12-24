@@ -5,14 +5,15 @@ import { spawnSync } from 'node:child_process'
 
 // Initial routing order, adjustable independently of the recorded aliases.
 const models = ['mistral-5-0-nano', 'mistral-5-0-flash', 'deepseek-v4-1-flash-1017', 'zai-glm-5-3']
+const kinds = ['bugfix', 'feature', 'refactor', 'test', 'docs']
 const [action, kind, base, ...params] = process.argv.slice(2)
 const [task, separator, check, ...args] = params
 const [model, result] = params
 const valid = action === 'pick' ? !params.length :
   action === 'run' ? task?.trim() && separator === '--' && check :
   action === 'record' && params.length === 2 && models.includes(model) && /^(0|[1-9]\d*|failed)$/.test(result)
-if (!valid || !/^[a-z][a-z0-9-]*$/.test(kind ?? '') || !/^[1-4]$/.test(base ?? '')) {
-  console.error('Usage: node route.mjs pick KIND 1..4 | record KIND 1..4 ALIAS FIXES_OR_failed | run KIND 1..4 "TASK" -- CHECK [ARGS...]')
+if (!valid || !kinds.includes(kind) || !/^[1-4]$/.test(base ?? '')) {
+  console.error(`Usage: node route.mjs pick ${kinds.join('|')} 1..4 | record ${kinds.join('|')} 1..4 ALIAS FIXES_OR_failed | run ${kinds.join('|')} 1..4 "TASK" -- CHECK [ARGS...]`)
   process.exit(1)
 }
 
@@ -39,12 +40,13 @@ for (const line of rows) {
   else score = tier
 }
 const next = models[Math.ceil(score) - 1] ?? 'orchestrator'
-console.log(JSON.stringify({ kind, base: Number(base), score, samples, next, thinking: Number(base) >= 3 ? 'high' : 'low' }))
+const thinking = Number(base) >= 3 ? 'high' : 'low'
+console.log(JSON.stringify({ kind, base: Number(base), score, samples, next, thinking }))
 if (action === 'run') {
   if (next === 'orchestrator') process.exit(2)
   let feedback = ''
   for (let fixes = 0; fixes <= 3; fixes++) {
-    const worker = spawnSync('vibe', ['--model', next, '--approval-policy', 'accept-edits',
+    const worker = spawnSync('vibe', ['--model', next, '--thinking', thinking, '--approval-policy', 'accept-edits',
       '-p', task + '\nDo not delegate, commit or publish.' + feedback], { stdio: ['ignore', 'inherit', 'inherit'] })
     if (worker.error || worker.status !== 0) throw worker.error ?? new Error('Vibe failed. No sample recorded.')
     const test = spawnSync(check, args, { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 })
