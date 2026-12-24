@@ -13,6 +13,14 @@ node Hector-Harness/harness.mjs
 
 어디에 클론해도 된다. 이후 이 레포에서 `git pull` 하면 다시 맞춰진다.
 
+## 근본 원인 커밋 검사
+
+원인 증거 없이 증상만 고치는 커밋을 막으며, 이 머신의 모든 Git 저장소에 적용된다. 검사는 `~/.hector`에 복사한 파일로 돌므로, 이 레포를 옮기거나 다른 브랜치로 바꿔도 커밋이 막히지 않는다. `node harness.mjs`를 실행하면 복사본이 갱신된다. 이 검사만 끄려면 다음을 실행한다.
+
+```sh
+git config --global --remove-section hook.hector-root-cause
+```
+
 ## 삭제
 
 ```sh

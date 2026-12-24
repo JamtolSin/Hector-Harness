@@ -79,7 +79,8 @@ function attempt(n, tier, family, prev) {
     const agentEnv = { ...env, LADDER_MODEL: model, LADDER_EFFORT: effort, LADDER_FAMILY: family };
     const ran = spawnSync(agentCmd(family, model, effort), { cwd: worktree, env: agentEnv, shell: true, input: prompt(prev), encoding: "utf8" });
     git(worktree, "add", "-A");
-    git(worktree, "-c", "user.name=ladder", "-c", "user.email=ladder@localhost", "commit", "-q", "--allow-empty", "-m", `ladder: ${id} attempt ${n}`);
+    git(worktree, "-c", "user.name=ladder", "-c", "user.email=ladder@localhost", "commit", "-q", "--allow-empty", "-m", `ladder: ${id} attempt ${n}`,
+      "-m", "Not-A-Fix: automatic snapshot of one attempt, to be reviewed before it is merged"); // for the global commit-msg check
     const touched = git(worktree, "diff", "--name-only", base, "HEAD").split("\n").filter(Boolean);
     const isProt = touched.some(isProtected);
     // A protected change already fails the attempt; do not run a verify the agent may have edited.
