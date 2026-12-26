@@ -29,6 +29,7 @@ node skills/coder/route.mjs record ab12cd34 1 --cost-usd 1.25
 - 검증은 쓰기 전에 한다. 값이 잘못되면 usage를 stderr에 남기고 exit 1, 원장은 그대로 둔다.
 - 플래그를 생략하면 `costUsd` 필드를 쓰지 않는다. 가격을 모르면 null이나 0을 지어내지 않는다.
 - `pick`, `known`, `drop`, `run`에는 붙지 않는다.
+- Vibe가 보고하는 `cost_usd: 0.0`은 기록하지 않는다. Vibe 3.2.9는 모델 단가를 0으로 두어 `--output-dir`의 `export.json`에 항상 0이 나오고, T3 위임 세션에는 토큰 수만 남는다. 0을 넣으면 평균이 거짓이 된다. 청구서처럼 실제 금액을 아는 경우에만 쓴다.
 
 ## 필드
 
