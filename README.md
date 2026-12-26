@@ -33,6 +33,8 @@ Claude Code와 Codex가 셸 명령을 실행하기 전에 `git` 명령을 하나
 
 ## 검증
 
+[Linux 격리 검증](docs/isolation.md)은 커밋된 HEAD만 대상으로 한다. 모델별 비용과 재작업률은 [라우팅 보고서](docs/routing-report.md)에서 확인할 수 있다.
+
 로컬 커밋 훅과 GitHub Actions 모두 `node --test`로 검증한다.
 
 `test/verify.test.mjs`가 E2E다. 임시 홈(`--home`)에서 진짜 `harness.mjs`로 `sync` → 설정에 등록된 git 가드 실행 → `uninstall`까지 돌리고, 남은 파일까지 확인한다. 가드에는 합성 JSON만 넣으므로 실제로 작업을 지우는 셸 명령은 실행되지 않는다.
