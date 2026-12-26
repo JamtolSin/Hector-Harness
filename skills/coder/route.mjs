@@ -7,23 +7,62 @@ import { spawnSync } from 'node:child_process'
 const models = ['mistral-5-0-nano', 'mistral-5-0-flash', 'deepseek-v4-1-flash-1017', 'zai-glm-5-3']
 const kinds = ['bugfix', 'feature', 'refactor', 'test', 'docs']
 const results = /^(0|[1-9]\d*|failed)$/
+// A price is optional and never invented: only a finite nonnegative decimal is accepted, and no flag means unknown.
+const usd = /^(0|[1-9]\d*)(\.\d+)?$/
 const [action, kind, base, ...params] = process.argv.slice(2)
+const cost = action === 'record' && params[params.length - 2] === '--cost-usd' ? params.splice(-2)[1] : null
 const [task, separator, check, ...args] = params
 const [alias, fixes] = params
 // A delegation id names its file in pending/. Hooks/routing.mjs writes it; only `record ID` and `drop ID` read it.
 const byId = (action === 'record' || action === 'drop') && /^[0-9a-f]{8}$/.test(kind ?? '')
-const valid = (action === 'pick' || action === 'known') ? !params.length :
+// The shape alone is not enough: 400 digits pass the pattern and `Number` turns them into Infinity, which JSON writes as null.
+const priced = cost === null || (usd.test(cost) && Number.isFinite(Number(cost)))
+const valid = priced && (
+  action === 'report' ? kind === undefined && base === undefined :
+  (action === 'pick' || action === 'known') ? !params.length :
   action === 'run' ? task?.trim() && separator === '--' && check :
   byId ? !params.length && (action === 'drop' ? !!base?.trim() : results.test(base ?? '')) :
-  action === 'record' && params.length === 2 && models.includes(alias) && results.test(fixes)
-if (!valid || (!byId && action !== 'known' && (!kinds.includes(kind) || !/^[1-4]$/.test(base ?? '')))) {
-  console.error(`Usage: node route.mjs pick ${kinds.join('|')} 1..4 | known MODEL | record ${kinds.join('|')} 1..4 ALIAS FIXES_OR_failed | record ID FIXES_OR_failed | drop ID "REASON" | run ${kinds.join('|')} 1..4 "TASK" -- CHECK [ARGS...]`)
+  action === 'record' && params.length === 2 && models.includes(alias) && results.test(fixes))
+if (!valid || (!byId && !['known', 'report'].includes(action) && (!kinds.includes(kind) || !/^[1-4]$/.test(base ?? '')))) {
+  console.error(`Usage: node route.mjs pick ${kinds.join('|')} 1..4 | known MODEL | report | record ${kinds.join('|')} 1..4 ALIAS FIXES_OR_failed [--cost-usd NUMBER] | record ID FIXES_OR_failed [--cost-usd NUMBER] | drop ID "REASON" | run ${kinds.join('|')} 1..4 "TASK" -- CHECK [ARGS...]`)
   process.exit(1)
 }
 if (action === 'known') process.exit(models.includes(kind) ? 0 : 1)
 
 const dir = process.env.HECTOR_ROUTER_DIR || join(homedir(), '.hector-harness')
 const file = join(dir, 'routing.jsonl')
+if (action === 'report') {
+  // Advisory only: nothing here feeds a `pick` decision. A dropped delegation is not a worker sample.
+  const groups = new Map()
+  for (const line of existsSync(file) ? readFileSync(file, 'utf8').split('\n') : []) {
+    if (!line) continue
+    const row = JSON.parse(line)
+    if (row.result === 'dropped') continue
+    // A pending entry keeps base as it was written, so the same difficulty can arrive as 3 or "3".
+    const baseText = String(row.base)
+    const key = JSON.stringify([row.kind, baseText, row.model])
+    let group = groups.get(key)
+    if (!group) groups.set(key, group = { kind: row.kind, base: baseText, model: row.model, samples: 0, failures: 0, rework: 0, costSamples: 0, costTotal: 0 })
+    group.samples++
+    // Rework comes from the recorded result, never from the `fixes` field a `run` writes beside it.
+    if (row.result === 'failed') group.failures++
+    else if (Number(row.result) >= 1) group.rework++
+    if (Number.isFinite(row.costUsd)) {
+      group.costSamples++
+      group.costTotal += row.costUsd
+    }
+  }
+  const tier = (model) => { const at = models.indexOf(model); return at < 0 ? models.length : at }
+  const report = [...groups.values()]
+    .sort((a, b) => String(a.kind).localeCompare(String(b.kind)) || Number(a.base) - Number(b.base) || tier(a.model) - tier(b.model))
+    .map(({ costTotal, ...group }) => ({
+      ...group,
+      reworkRate: group.rework / group.samples,
+      meanCostUsd: group.costSamples ? Number((costTotal / group.costSamples).toFixed(6)) : null,
+    }))
+  console.log(JSON.stringify({ groups: report }))
+  process.exit(0)
+}
 const pendingFile = byId ? join(dir, 'pending', kind + '.json') : null
 function readPending() {
   let entry = null
@@ -35,7 +74,8 @@ function readPending() {
 const entry = byId ? readPending() : { kind, base, model: alias }
 function record(model, result, fixes) {
   mkdirSync(dir, { recursive: true })
-  appendFileSync(file, JSON.stringify({ kind: entry.kind, base: entry.base, model, result, fixes }) + '\n')
+  // No flag means the price is unknown, so the field stays out instead of guessing a number.
+  appendFileSync(file, JSON.stringify({ kind: entry.kind, base: entry.base, model, result, fixes, ...(cost === null ? {} : { costUsd: Number(cost) }) }) + '\n')
 }
 if (action === 'record') record(entry.model, byId ? base : fixes)
 if (action === 'drop') {

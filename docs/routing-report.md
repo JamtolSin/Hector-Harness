@@ -1,0 +1,65 @@
+# 라우팅 비용/재작업 리포트
+
+`skills/coder/route.mjs report`가 `~/.hector-harness/routing.jsonl`을 읽어 kind/base/model별 조언용 요약을 출력한다.
+`pick`의 점수나 모델 선택은 이 리포트를 쓰지 않는다. 값을 자동으로 적용하지도 않고, 단가를 추정하지도 않는다.
+
+## 사용법
+
+```bash
+node skills/coder/route.mjs report
+```
+
+인자를 받지 않는다. `report bogus`처럼 덧붙이면 usage를 stderr에 남기고 exit 1이다.
+
+```json
+{"groups":[{"kind":"feature","base":"3","model":"mistral-5-0-flash","samples":2,"failures":0,"rework":1,"costSamples":1,"reworkRate":0.5,"meanCostUsd":2.5}]}
+```
+
+## 비용 기록
+
+`record` 경로에만 붙는 선택 인자다.
+
+```bash
+node skills/coder/route.mjs record feature 3 mistral-5-0-flash 0 --cost-usd 1.25
+node skills/coder/route.mjs record ab12cd34 1 --cost-usd 1.25
+```
+
+- 받는 값: 음수가 아닌 10진수(`0`, `2`, `0.25`). `-1`, `.5`, `1e3`, `Infinity`, `0x10`은 거부된다.
+- 모양뿐 아니라 유한한 double이어야 한다. 400자리 `9`처럼 `Number`가 `Infinity`로 바꾸는 값은 거부된다(그대로 쓰면 JSON에 `null`로 남는다).
+- 검증은 쓰기 전에 한다. 값이 잘못되면 usage를 stderr에 남기고 exit 1, 원장은 그대로 둔다.
+- 플래그를 생략하면 `costUsd` 필드를 쓰지 않는다. 가격을 모르면 null이나 0을 지어내지 않는다.
+- `pick`, `known`, `drop`, `run`에는 붙지 않는다.
+
+## 필드
+
+| 필드 | 뜻 |
+|---|---|
+| `kind`, `base`, `model` | 묶음 기준. `base`는 문자열로 맞춰 묶고 출력한다(`3`과 `"3"`은 한 묶음) |
+| `samples` | 그 묶음의 샘플 수. `dropped` 줄은 제외 |
+| `failures` | `result`가 `failed`인 샘플 수 |
+| `rework` | `result`가 1 이상인 샘플 수 (수정이 필요했던 실행) |
+| `reworkRate` | `rework / samples` |
+| `costSamples` | `costUsd`가 기록된 샘플 수 |
+| `meanCostUsd` | 그 값들의 평균 USD. 기록된 가격이 하나도 없으면 `null` |
+
+묶음 순서는 kind, base, 모델 순서(라우터 초기 순서)다.
+
+## 재작업은 `result`로 센다
+
+`fixes` 필드는 `run`만 남기는 보조 값이고, 리포트는 이를 무시한다. `result`가 그 실행의 결말이기 때문이다.
+예를 들어 `result: "0", fixes: 2`인 줄은 재작업이 아니고, `result: "2", fixes: 0`인 줄은 재작업이다.
+
+`dropped`는 샘플이 아니다. 요구 변경, 취소, 인프라 오류로 뺀 실행은 어떤 묶음에도 들어가지 않는다.
+
+## 이전 데이터
+
+`costUsd`가 없는 예전 줄은 그대로 읽힌다. 그 줄은 `costSamples`에 들어가지 않을 뿐, 샘플 수와 실패·재작업 계산에는 참여한다.
+`record`의 출력 JSON과 `pick`의 결정은 이번 변경 전과 같다.
+
+## 테스트
+
+`test/route-report.test.mjs`는 `HECTOR_ROUTER_DIR`를 임시 디렉터리로 두고 검증한다. 실제 원장은 건드리지 않는다.
+
+```bash
+node --test test/route-report.test.mjs test/routing.test.mjs
+```
