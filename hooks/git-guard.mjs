@@ -48,14 +48,15 @@ function segments(command) {
       i = nl < 0 ? command.length : nl; // the newline itself still ends this simple command
       continue;
     }
-    if (c === "<" && command[i + 1] === "<" && command[i + 2] !== "<") {
+    if (c === "<" && command[i + 1] === "<" && command[i + 2] === "<") { end(); i += 3; continue; } // here-string: ends this command
+    if (c === "<" && command[i + 1] === "<") {
       i = skipHeredoc(command, i + 2);
       end(); // what follows the body is another command, not more words of this one
       continue;
     }
     if (SEPARATORS.has(c)) {
-      // an unquoted all-digit word glued to < or > is a file descriptor (`2>`), not an argument
-      if ((c === "<" || c === ">") && word !== null && !quoted && /^\d+$/.test(word)) word = null;
+      // an unquoted all-digit word or `*` glued to < or > is a file descriptor (`2>`, PowerShell `*>`), not an argument
+      if ((c === "<" || c === ">") && word !== null && !quoted && (/^\d+$/.test(word) || word === "*")) word = null;
       end(); i += 1; continue; // a redirection ends the words it is glued to
     }
     if (c === " " || c === "\t") { endWord(); i += 1; continue; }
@@ -207,8 +208,8 @@ function pushDestructive(args) {
 }
 
 const CHECKOUT = { withValue: new Set(["b", "B"]), long: [["--force", false], ["--patch", false], ["--ours", false], ["--theirs", false], ["--orphan", true], ["--conflict", true], ["--pathspec-from-file", true]] };
-// an operand that is plainly a path, not a branch name
-const plainlyPath = (word) => word === "." || word === ".." || word.startsWith("./") || word.startsWith("../") || word.startsWith(":") || word.endsWith("/");
+// an operand that is plainly a path, not a branch name: git forbids `*`, `?` and `[` in branch names
+const plainlyPath = (word) => word === "." || word === ".." || word.startsWith("./") || word.startsWith("../") || word.startsWith(":") || word.endsWith("/") || /[*?[]/.test(word);
 function checkoutDestructive(args) {
   const { flags, longs, operands, after } = readArgs(args, CHECKOUT);
   if (flags.has("p") || longs.has("--patch")) return false; // patch mode asks per hunk

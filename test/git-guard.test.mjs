@@ -83,6 +83,9 @@ test("an accidental destructive git command is refused", () => {
     "git checkout HEAD 2 >/dev/null",
     "git checkout issue#12 .",
     'git checkout "#1" .',
+    "git checkout '*.js'",
+    "git checkout '*'",
+    "cat <<< 'ok'\ngit reset --hard",
   ]) assert.ok(refused(command).length > 0, command);
 });
 
@@ -147,6 +150,7 @@ test("a dry run, a soft reset and a quoted command stay allowed", () => {
     "git checkout 2 >/dev/null",
     "git checkout issue#12",
     'git checkout "#1"',
+    "cat <<< 'git reset --hard'",
   ]) allow(command);
 });
 
@@ -175,6 +179,7 @@ test("a heredoc body is dropped and the command after it still counts", () => {
 
 test("the guard reads PowerShell commands too and ignores other tools", () => {
   refused("git push --force", "PowerShell");
+  allow("git checkout main *> $null", "PowerShell");
   const result = call({ hook_event_name: "PreToolUse", tool_name: "Write", tool_input: { file_path: "a.sh", content: "git reset --hard" } });
   assert.equal(result.out, "", "a file's content is not a command");
 });
