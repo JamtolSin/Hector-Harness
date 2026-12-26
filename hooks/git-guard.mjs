@@ -1,7 +1,10 @@
 // Claude Code and Codex hook (PreToolUse): an accidental destructive git command in a shell tool is refused,
-// so a mistyped flag cannot throw work away. Only a direct `git ...` command is read: aliases, scripts,
-// `sh -c`, variables, a command behind sudo and command substitution inside quotes are not seen, and a
-// command it cannot parse is allowed after one stderr line. Arguments never reach the message. See README.md.
+// so a mistyped flag cannot throw work away. Refused is uncommitted work, a stash or a branch being
+// discarded with nothing in git to get it back; a ref that only moves (branch -f, -M, -C, checkout -B,
+// switch -C, worktree add -B) stays allowed, because the reflog keeps the old commit. Only a direct
+// `git ...` command is read: aliases, scripts, `sh -c`, variables, a command behind sudo and command
+// substitution inside quotes are not seen, and a command it cannot parse is allowed after one stderr
+// line. Arguments never reach the message. See README.md.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,8 +23,8 @@ const allow = () => {};
 // One shell command into words per simple command, quote-aware, heredoc bodies dropped.
 function segments(command) {
   const out = [];
-  let words = [], word = null;
-  const endWord = () => { if (word !== null) { words.push(word); word = null; } };
+  let words = [], word = null, quoted = false;
+  const endWord = () => { if (word !== null) words.push(word); word = null; quoted = false; };
   const end = () => { endWord(); if (words.length) out.push(words); words = []; };
   let i = 0;
   while (i < command.length) {
@@ -30,16 +33,31 @@ function segments(command) {
       const close = command.indexOf(c, i + 1);
       if (close < 0) throw new Error("unterminated quote");
       word = (word ?? "") + command.slice(i + 1, close);
+      quoted = true;
       i = close + 1;
       continue;
     }
-    if (c === "\\") { word = (word ?? "") + (command[i + 1] ?? ""); i += 2; continue; }
+    if (c === "\\") {
+      if (command[i + 1] === "\n" || (command[i + 1] === "\r" && command[i + 2] === "\n")) { i += command[i + 1] === "\n" ? 2 : 3; continue; } // line continuation: adds nothing
+      word = (word ?? "") + (command[i + 1] ?? "");
+      quoted = true;
+      i += 2; continue;
+    }
+    if (c === "#" && word === null) { // an unquoted # at the start of a word comments out the rest of the line
+      const nl = command.indexOf("\n", i);
+      i = nl < 0 ? command.length : nl; // the newline itself still ends this simple command
+      continue;
+    }
     if (c === "<" && command[i + 1] === "<" && command[i + 2] !== "<") {
       i = skipHeredoc(command, i + 2);
       end(); // what follows the body is another command, not more words of this one
       continue;
     }
-    if (SEPARATORS.has(c)) { end(); i += 1; continue; } // a redirection ends the words it is glued to
+    if (SEPARATORS.has(c)) {
+      // an unquoted all-digit word glued to < or > is a file descriptor (`2>`), not an argument
+      if ((c === "<" || c === ">") && word !== null && !quoted && /^\d+$/.test(word)) word = null;
+      end(); i += 1; continue; // a redirection ends the words it is glued to
+    }
     if (c === " " || c === "\t") { endWord(); i += 1; continue; }
     word = (word ?? "") + c;
     i += 1;
@@ -100,8 +118,45 @@ function cluster(word, withValue) {
   return { flags, next: false };
 }
 
+// git takes an unambiguous prefix of a long option (`--har` for `--hard`): a word of 5 or more
+// characters that prefixes the full option counts, `=value` ignored.
+function longOpt(word, full) {
+  const name = word.split("=")[0];
+  return name.length >= 5 && full.startsWith(name);
+}
+
+// The words after a subcommand, read once here instead of per subcommand: short flags (clusters
+// included), long options (abbreviations count, canonical name kept) and the operands left over.
+// A value-taking option eats its value, attached or separate, so the value is never read as a
+// flag; an unknown long option is not an operand; `--` ends the options and what follows is `after`.
+// spec: { withValue: Set of short letters, long: [[full name, takesValue], ...] }
+function readArgs(args, spec) {
+  const flags = new Set(), longs = new Set(), operands = [], after = [];
+  let dashed = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i];
+    if (dashed) { after.push(word); continue; }
+    if (word === "--") { dashed = true; continue; }
+    if (word.startsWith("--")) {
+      const hit = spec.long.find(([name]) => longOpt(word, name));
+      if (hit) {
+        longs.add(hit[0]);
+        if (hit[1] && !word.includes("=")) i += 1;
+      }
+      continue;
+    }
+    const short = cluster(word, spec.withValue);
+    if (!short) { operands.push(word); continue; }
+    if (short.next) i += 1;
+    for (const flag of short.flags) flags.add(flag);
+  }
+  return { flags, longs, operands, after };
+}
+
+const RESET = { withValue: new Set(), long: [["--hard", false], ["--merge", false]] };
 function resetDestructive(args) {
-  return args.includes("--hard");
+  const { longs } = readArgs(args, RESET);
+  return longs.has("--hard") || longs.has("--merge"); // --merge erases staged edits too
 }
 
 const CLEAN_WITH_VALUE = new Set(["e"]);
@@ -151,12 +206,69 @@ function pushDestructive(args) {
   return force && !dry;
 }
 
-const DESTRUCTIVE = { reset: resetDestructive, clean: cleanDestructive, push: pushDestructive };
+const CHECKOUT = { withValue: new Set(["b", "B"]), long: [["--force", false], ["--patch", false], ["--ours", false], ["--theirs", false], ["--orphan", true], ["--conflict", true], ["--pathspec-from-file", true]] };
+// an operand that is plainly a path, not a branch name
+const plainlyPath = (word) => word === "." || word === ".." || word.startsWith("./") || word.startsWith("../") || word.startsWith(":") || word.endsWith("/");
+function checkoutDestructive(args) {
+  const { flags, longs, operands, after } = readArgs(args, CHECKOUT);
+  if (flags.has("p") || longs.has("--patch")) return false; // patch mode asks per hunk
+  if (flags.has("f") || longs.has("--force")) return true;
+  if (longs.has("--ours") || longs.has("--theirs")) return false; // merge conflict resolution, no -f
+  if (longs.has("--pathspec-from-file")) return true;
+  if (after.length) return true; // a path after `--`
+  if (operands.length > 1) return true; // a branch and a path: the path's edits are discarded
+  return operands.length === 1 && plainlyPath(operands[0]);
+}
+
+const RESTORE = { withValue: new Set(["s"]), long: [["--source", true], ["--staged", false], ["--worktree", false], ["--patch", false], ["--conflict", true], ["--pathspec-from-file", true]] };
+function restoreDestructive(args) {
+  const { flags, longs } = readArgs(args, RESTORE);
+  if (flags.has("p") || longs.has("--patch")) return false;
+  const staged = flags.has("S") || longs.has("--staged");
+  const worktree = flags.has("W") || longs.has("--worktree");
+  return !staged || worktree; // only a staged-only restore keeps the worktree edits
+}
+
+const SWITCH = { withValue: new Set(["c", "C"]), long: [["--force", false], ["--discard-changes", false], ["--create", true], ["--force-create", true], ["--orphan", true], ["--conflict", true]] };
+function switchDestructive(args) {
+  const { flags, longs } = readArgs(args, SWITCH);
+  return flags.has("f") || longs.has("--force") || longs.has("--discard-changes");
+}
+
+function stashDestructive(args) {
+  return args[0] === "clear" || args[0] === "drop";
+}
+
+const BRANCH = { withValue: new Set(["u"]), long: [["--delete", false], ["--force", false], ["--set-upstream-to", true]] };
+function branchDestructive(args) {
+  const { flags, longs } = readArgs(args, BRANCH);
+  if (flags.has("D")) return true;
+  const del = flags.has("d") || longs.has("--delete");
+  const force = flags.has("f") || longs.has("--force");
+  return del && force; // -d alone and -f alone only move a ref: the reflog keeps the old commit
+}
+
+const WORKTREE = { withValue: new Set(), long: [["--force", false]] };
+function worktreeDestructive(args) {
+  if (args[0] !== "remove") return false; // `worktree add -f` only moves a ref
+  const { flags, longs } = readArgs(args.slice(1), WORKTREE);
+  return flags.has("f") || longs.has("--force");
+}
+
+const RM = { withValue: new Set(), long: [["--force", false], ["--cached", false], ["--dry-run", false]] };
+function rmDestructive(args) {
+  const { flags, longs } = readArgs(args, RM);
+  const force = flags.has("f") || longs.has("--force");
+  return force && !longs.has("--cached") && !flags.has("n") && !longs.has("--dry-run");
+}
+
+const DESTRUCTIVE = { reset: resetDestructive, clean: cleanDestructive, push: pushDestructive, checkout: checkoutDestructive, restore: restoreDestructive, switch: switchDestructive, stash: stashDestructive, branch: branchDestructive, worktree: worktreeDestructive, rm: rmDestructive };
 
 // the destructive git subcommand in this shell command, or null. Arguments never leave this function.
 function find(command) {
   for (const segment of segments(command)) {
     const run = git(segment);
+    if (run && (run.args[0] === "--help" || run.args[0] === "-h")) continue; // git only prints help, runs nothing
     const check = run && DESTRUCTIVE[run.name];
     if (check && check(run.args)) return run.name;
   }
