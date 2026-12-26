@@ -145,10 +145,10 @@ function setHooks(add) {
   mergeHooks(path.join(HOME, ".claude", "settings.json"), add);
   if (!fs.existsSync(path.join(HOME, ".codex"))) return;
   log("Hooks (Codex)");
-  // the other hooks read Claude Code's tool input, so Codex gets the routing hook only
-  if (mergeHooks(path.join(HOME, ".codex", "hooks.json"), add, "/hooks/routing.mjs") && add) step("Codex skips new or changed hooks until you trust them: run codex, then /hooks");
+  // the other hooks read Claude Code's tool input, so Codex gets the hooks that only need the shell command
+  if (mergeHooks(path.join(HOME, ".codex", "hooks.json"), add, ["/hooks/routing.mjs", "/hooks/git-guard.mjs"]) && add) step("Codex skips new or changed hooks until you trust them: run codex, then /hooks");
 }
-function mergeHooks(file, add, only = "") {
+function mergeHooks(file, add, only = null) {
   const raw = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
   const settings = raw.trim() ? JSON.parse(raw) : {};
   const hooks = settings.hooks || {};
@@ -160,7 +160,7 @@ function mergeHooks(file, add, only = "") {
     const a = fs.existsSync(adapter) ? fs.readFileSync(adapter, "utf8").trim() : "";
     const extra = a ? JSON.parse(a.replaceAll("{{HARNESS}}", FWD)).hooks || {} : {};
     for (const [ev, groups] of Object.entries(extra))
-      hooks[ev] = [...(hooks[ev] || []), ...groups.filter((g) => g.hooks.some((h) => h.command.includes(only)))];
+      hooks[ev] = [...(hooks[ev] || []), ...groups.filter((g) => !only || g.hooks.some((h) => only.some((name) => h.command.includes(name))))];
   }
   for (const ev of Object.keys(hooks)) if (!hooks[ev].length) delete hooks[ev];
   if (Object.keys(hooks).length) settings.hooks = hooks; else delete settings.hooks;

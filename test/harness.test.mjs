@@ -131,7 +131,7 @@ test("sync still links Codex skills and writes Codex rules; unused adapter stub 
   assert.ok(fs.existsSync(path.join(home, ".codex", "AGENTS.md")));
 });
 
-test("Codex gets the routing hook only, beside the user's own hooks", (t) => {
+test("Codex gets the routing and git-guard hooks only, beside the user's own hooks", (t) => {
   const home = tmp(t), file = path.join(home, ".codex", "hooks.json");
   run("sync", "--home", home);
   assert.equal(fs.existsSync(path.join(home, ".codex")), false);
@@ -141,12 +141,28 @@ test("Codex gets the routing hook only, beside the user's own hooks", (t) => {
   run("sync", "--home", home);
   const synced = fs.readFileSync(file, "utf8"), hooks = JSON.parse(synced).hooks;
   assert.deepEqual(Object.keys(hooks).sort(), ["PostToolUse", "PreToolUse", "Stop"]);
-  for (const ev of ["PreToolUse", "PostToolUse"])
-    assert.ok(hooks[ev].length === 1 && hooks[ev][0].hooks[0].command.includes("/hooks/routing.mjs"), ev);
+  const ours = (ev) => hooks[ev].flatMap((g) => g.hooks.flatMap((h) => [...h.command.matchAll(/\/hooks\/([\w-]+\.mjs)/g)].map((m) => m[1])));
+  assert.deepEqual(ours("PreToolUse"), ["git-guard.mjs", "routing.mjs"]);
+  assert.deepEqual(ours("PostToolUse"), ["routing.mjs"]);
   run("sync", "--home", home);
   assert.equal(fs.readFileSync(file, "utf8"), synced);
   run("uninstall", "--home", home);
   assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), own);
+});
+
+test("the destructive git guard is a PreToolUse hook in both agents until uninstall", (t) => {
+  const home = tmp(t), files = [path.join(home, ".claude", "settings.json"), path.join(home, ".codex", "hooks.json")];
+  const own = { hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "own-guard" }] }] } };
+  for (const file of files) { fs.mkdirSync(path.dirname(file)); fs.writeFileSync(file, JSON.stringify(own)); }
+  run("sync", "--home", home);
+  for (const file of files) {
+    const groups = JSON.parse(fs.readFileSync(file, "utf8")).hooks.PreToolUse.filter((g) => g.hooks.some((h) => h.command.includes("git-guard.mjs")));
+    assert.equal(groups.length, 1, file);
+    assert.equal(groups[0].matcher, "Bash|PowerShell", file);
+    assert.ok(groups[0].hooks[0].command.includes(path.join(REPO, "hooks", "git-guard.mjs").replace(/\\/g, "/")), file);
+  }
+  run("uninstall", "--home", home);
+  for (const file of files) assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), own, file);
 });
 
 test("retro encodes a mistake as a check before a Learned rules line", () => {

@@ -2,6 +2,12 @@
   "hooks": {
     "PreToolUse": [
       {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          { "type": "command", "command": "node \"{{HARNESS}}/hooks/git-guard.mjs\"" }
+        ]
+      },
+      {
         "matcher": "mcp__t3[-_]code.*__delegate_task|Bash|PowerShell",
         "hooks": [
           { "type": "command", "command": "node \"{{HARNESS}}/hooks/routing.mjs\"" }
