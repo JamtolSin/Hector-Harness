@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -104,7 +104,7 @@ test('a broken ledger line stops every action before it writes, so a retry canno
   assert.deepEqual(rows.map(JSON.parse).map(({ id }) => id), [undefined, 'ab12cd34'])
 })
 
-test('the ledger is read again at the write, because another process may have changed it', t => {
+test('the ledger is read again at the write, because another process may have changed it', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'hector-changed-'))
   t.after(() => rmSync(dir, { recursive: true }))
   const script = fileURLToPath(new URL('../skills/coder/route.mjs', import.meta.url))
@@ -123,11 +123,12 @@ test('the ledger is read again at the write, because another process may have ch
     fs.readFileSync = (file, ...rest) => { if (file === process.env.WAITING) change(); return readFileSync(file, ...rest) }
     syncBuiltinESMExports()
   `
-  const run = (change, ...args) => {
+  const start = (spawner, change, ...args) => {
     writeFileSync(ledger, '')
-    return spawnSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(stub), script, ...args],
+    return spawner(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(stub), script, ...args],
       { encoding: 'utf8', env: { ...process.env, HECTOR_ROUTER_DIR: dir, LEDGER: ledger, WAITING: waiting, CHANGE: change } })
   }
+  const run = (...args) => start(spawnSync, ...args)
   const work = ['run', 'test', '2', 'task', '--', process.execPath, '-e', '']
 
   const broken = run('bad\n', ...work)
@@ -136,6 +137,16 @@ test('the ledger is read again at the write, because another process may have ch
   assert.equal(readFileSync(ledger, 'utf8'), 'bad\n')
   // The work is done, so its outcome is still printed and can be recorded by hand after the repair.
   assert.match(broken.stdout, /"model":"mistral-5-0-flash","fixes":0,"result":"0"/)
+
+  // Also when the check printed more than a pipe holds and the reader is slow.
+  const slow = start(spawn, 'bad\n', ...work.slice(0, -1), 'process.stdout.write("x".repeat(2 ** 21) + "\\n")')
+  const closed = new Promise(resolve => slow.on('close', resolve))
+  await new Promise(resolve => setTimeout(resolve, 500))
+  let printed = ''
+  slow.stdout.on('data', chunk => { printed += chunk })
+  slow.stderr.resume()
+  assert.equal(await closed, 1)
+  assert.equal(printed.trim().split('\n').at(-1), '{"model":"mistral-5-0-flash","fixes":0,"result":"0"}')
 
   assert.equal(run(good, ...work).status, 0)
   assert.deepEqual(readFileSync(ledger, 'utf8').trim().split('\n').map(JSON.parse).map(({ result }) => result), ['0', '0'])

@@ -31,6 +31,11 @@ if (action === 'known') process.exit(models.includes(kind) ? 0 : 1)
 
 const dir = process.env.HECTOR_ROUTER_DIR || join(homedir(), '.hector-harness')
 const file = join(dir, 'routing.jsonl')
+// Not process.exit: that would cut off output still on its way to a slow reader, such as the outcome of a `run`.
+process.on('uncaughtException', (error) => {
+  console.error(error)
+  process.exitCode = 1
+})
 // Never keep the result: other sessions append too, so every use reads and checks the file as it is now.
 function readLedger() {
   const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
@@ -39,8 +44,7 @@ function readLedger() {
     let row = null
     try { row = JSON.parse(line) } catch { /* reported below, like a line that is no object */ }
     if (row && typeof row === 'object' && !Array.isArray(row)) return [row]
-    console.error(`Broken line at ${file}:${at + 1}. Repair or delete that line first.`)
-    process.exit(1)
+    throw `Broken line at ${file}:${at + 1}. Repair or delete that line first.` // a string, so no stack trace comes with it
   })
   return { text, rows }
 }
