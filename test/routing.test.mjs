@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -70,4 +70,36 @@ test('Vibe learns from verified deliveries within one kind and base', t => {
   assert.equal(invalid('pick', 'fix', '3').status, 1)
   assert.equal(invalid('record', 'fix', '3', deep, '0').status, 1)
   assert.equal(readFileSync(join(dir, 'routing.jsonl'), 'utf8'), before)
+})
+
+test('a broken ledger line stops every action before it writes, so a retry cannot record twice', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hector-broken-'))
+  t.after(() => rmSync(dir, { recursive: true }))
+  const script = fileURLToPath(new URL('../skills/coder/route.mjs', import.meta.url))
+  const run = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: { ...process.env, HECTOR_ROUTER_DIR: dir } })
+  const ledger = join(dir, 'routing.jsonl')
+  const waiting = join(dir, 'pending', 'ab12cd34.json')
+  const good = JSON.stringify({ kind: 'feature', base: '3', model: 'mistral-5-0-flash', result: '0' })
+  mkdirSync(join(dir, 'pending'))
+  writeFileSync(waiting, JSON.stringify({ kind: 'feature', base: '3', model: 'mistral-5-0-flash' }))
+  for (const broken of ['{"kind":\n', '{"kind":', 'null\n', '3\n', '[]\n']) {
+    const before = good + '\n' + broken
+    writeFileSync(ledger, before)
+    for (const args of [['record', 'ab12cd34', '0'], ['drop', 'ab12cd34', 'cancelled'], ['record', 'feature', '3', 'mistral-5-0-flash', '0'], ['pick', 'feature', '3'], ['report']]) {
+      const result = run(...args)
+      assert.equal(result.status, 1, args.join(' '))
+      assert.equal(result.stdout, '')
+      // The hook shows only the first line, so that line has to name the place.
+      assert.ok(result.stderr.split('\n')[0].includes(ledger + ':2'), result.stderr)
+      assert.equal(readFileSync(ledger, 'utf8'), before)
+      assert.equal(existsSync(waiting), true)
+    }
+  }
+  // After the repair the same command records once. A last line without a newline is not glued to the new row.
+  writeFileSync(ledger, good)
+  assert.equal(run('record', 'ab12cd34', '0').status, 0)
+  assert.equal(existsSync(waiting), false)
+  const rows = readFileSync(ledger, 'utf8').trim().split('\n')
+  assert.equal(rows[0], good)
+  assert.deepEqual(rows.map(JSON.parse).map(({ id }) => id), [undefined, 'ab12cd34'])
 })

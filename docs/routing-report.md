@@ -76,6 +76,10 @@ node skills/coder/route.mjs record ab12cd34 1 --cost-usd 1.25
 `costUsd`가 없는 예전 줄은 그대로 읽힌다. 그 줄은 `costSamples`에 들어가지 않을 뿐, 샘플 수와 실패·재작업 계산에는 참여한다.
 `record`의 출력 JSON과 `pick`의 결정은 이번 변경 전과 같다.
 
+## 깨진 줄
+
+원장에 JSON 객체가 아닌 줄이 있으면 `pick`, `record`, `drop`, `run`, `report`는 아무것도 쓰지 않고 파일과 줄 번호를 stderr에 남긴 뒤 exit 1이다. 건너뛰면 샘플이 조용히 사라지므로 자동으로 고치지 않는다. 그 줄을 고치거나 지우고 같은 명령을 다시 실행한다.
+
 ## 테스트
 
 `test/route-report.test.mjs`는 `HECTOR_ROUTER_DIR`를 임시 디렉터리로 두고 검증한다. 실제 원장은 건드리지 않는다.
