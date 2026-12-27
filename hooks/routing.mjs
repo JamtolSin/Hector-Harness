@@ -103,7 +103,7 @@ function recordDelegation(input, data, plan) {
     model,
     thinking: options?.thinking, // as delegated, which may be higher than the pick
     userModel: plan.userModel,
-    startedAt: new Date().toISOString(),
+    startedAt: data.mode === "wait" ? undefined : new Date().toISOString(), // a waiting call returns long after the start
     finished: !!terminal && terminal[1] !== "null",
   });
 }

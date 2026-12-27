@@ -63,7 +63,7 @@ node skills/coder/route.mjs record ab12cd34 1 --cost-usd 1.25
 |---|---|---|
 | `at` | 기록한 시각 (UTC) | 새 줄 전부 |
 | `id` | 위임 ID | `record ID`, `drop ID` |
-| `startedAt` | 위임(또는 `run`)을 시작한 시각 (UTC) | `record ID`, `drop ID`, `run` |
+| `startedAt` | 위임(또는 `run`)을 시작한 시각 (UTC). `mode: "wait"` 위임은 시작 시각을 알 수 없어 뺀다 | `record ID`, `drop ID`, `run` |
 | `thinking` | 실제로 위임한 thinking. `pick`보다 높을 수 있다 | `record ID`, `drop ID`, `run` |
 | `userModel` | 사용자가 모델을 지정했으면 `true` | `record ID`, `drop ID`, `run` |
 

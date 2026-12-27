@@ -171,6 +171,9 @@ test('the saved delegation says what was really delegated and who chose the mode
   const bare = delegation({ task: 'Route: feature 2 user-model' })
   delete bare.target.options
   assert.equal('thinking' in save('node:delegated-task:jjj', bare), false)
+  // The hook runs after the call returns, so a call that waited for the worker has no known start.
+  assert.equal('startedAt' in raised, true)
+  assert.equal('startedAt' in save('node:delegated-task:kkk', { ...delegation(), mode: 'wait' }), false)
 })
 
 test('the transcript completion row blocks the commit, even after a broken line', t => {
