@@ -60,11 +60,14 @@ test('report groups by kind, base and model, and reads rework from the result', 
     { kind: 'feature', base: '3', model: 'mistral-5-0-nano', result: 'failed', fixes: 3 },
     { kind: 'feature', base: '3', model: 'mistral-5-0-nano', result: 'dropped', reason: 'changed requirements' },
     { kind: 'bugfix', base: '2', model: 'mistral-5-0-flash', result: '0', costUsd: 0.5 },
+    // A group that only failed must not look clean: no rework, but a failure rate of 1.
+    { kind: 'test', base: '4', model: 'zai-glm-5-3', result: 'failed' },
   ].map((row) => JSON.stringify(row) + '\n').join(''))
   const groups = report(dir).groups
   assert.deepEqual(groups, [
-    { kind: 'bugfix', base: '2', model: 'mistral-5-0-flash', samples: 1, failures: 0, rework: 0, costSamples: 1, reworkRate: 0, meanCostUsd: 0.5 },
-    { kind: 'feature', base: '3', model: 'mistral-5-0-nano', samples: 3, failures: 1, rework: 1, costSamples: 0, reworkRate: 1 / 3, meanCostUsd: null },
+    { kind: 'bugfix', base: '2', model: 'mistral-5-0-flash', samples: 1, firstPass: 1, failures: 0, rework: 0, costSamples: 1, firstPassRate: 1, reworkRate: 0, failureRate: 0, meanCostUsd: 0.5 },
+    { kind: 'feature', base: '3', model: 'mistral-5-0-nano', samples: 3, firstPass: 1, failures: 1, rework: 1, costSamples: 0, firstPassRate: 1 / 3, reworkRate: 1 / 3, failureRate: 1 / 3, meanCostUsd: null },
+    { kind: 'test', base: '4', model: 'zai-glm-5-3', samples: 1, firstPass: 0, failures: 1, rework: 0, costSamples: 0, firstPassRate: 0, reworkRate: 0, failureRate: 1, meanCostUsd: null },
   ])
 })
 
@@ -79,6 +82,34 @@ test('the mean cost covers known prices only and report leaves pick decisions al
   const [group] = report(dir).groups
   assert.deepEqual([group.samples, group.costSamples, group.meanCostUsd], [3, 2, 0.65])
   assert.equal(router(dir, 'pick', 'test', '4').stdout.toString(), before.toString())
+})
+
+test('a row carries its delegation context, leaves unknown values out and never changes a pick', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hector-context-'))
+  t.after(() => rmSync(dir, { recursive: true }))
+  mkdirSync(join(dir, 'pending'))
+  const pending = (id, extra) => writeFileSync(join(dir, 'pending', id + '.json'),
+    JSON.stringify({ kind: 'feature', base: '3', model: 'deepseek-v4-1-flash-1017', ...extra }))
+  const context = { thinking: 'high', userModel: true, startedAt: '2026-12-27T00:00:00.000Z' }
+  pending('ab12cd34', context)
+  pending('ab12cd35', {}) // written before the context fields existed
+  assert.equal(router(dir, 'record', 'ab12cd34', '0').status, 0)
+  assert.equal(router(dir, 'record', 'ab12cd35', '0').status, 0)
+  const last = router(dir, 'record', 'feature', '3', 'mistral-5-0-flash', '1')
+  assert.equal(last.status, 0)
+  const written = rows(dir)
+  const common = { kind: 'feature', base: '3', model: 'deepseek-v4-1-flash-1017', result: '0' }
+  assert.deepEqual(written.map(({ at, ...row }) => row), [
+    { ...common, id: 'ab12cd34', ...context },
+    { ...common, id: 'ab12cd35' },
+    { ...common, model: 'mistral-5-0-flash', result: '1' },
+  ])
+  for (const { at } of written) assert.equal(new Date(at).toISOString(), at)
+
+  const picked = router(dir, 'pick', 'feature', '3').stdout.toString()
+  assert.equal(last.stdout.toString(), picked)
+  writeFileSync(join(dir, 'routing.jsonl'), written.map(({ kind, base, model, result }) => JSON.stringify({ kind, base, model, result }) + '\n').join(''))
+  assert.equal(router(dir, 'pick', 'feature', '3').stdout.toString(), picked)
 })
 
 test('report on an empty ledger has no groups', t => {

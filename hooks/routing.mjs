@@ -90,7 +90,7 @@ function recordDelegation(input, data, plan) {
   if (!plan.kind) return;
   const text = JSON.stringify(input.tool_response ?? "");
   const taskId = text.match(TASK_ID)?.[1];
-  const model = target(data)?.model;
+  const { model, options } = target(data);
   if (!taskId || !model || !known(model)) return; // a model the router does not know could never be scored
   const terminal = text.match(TERMINAL);
   save({
@@ -101,6 +101,9 @@ function recordDelegation(input, data, plan) {
     kind: plan.kind,
     base: plan.base,
     model,
+    thinking: options?.thinking, // as delegated, which may be higher than the pick
+    userModel: plan.userModel,
+    startedAt: new Date().toISOString(),
     finished: !!terminal && terminal[1] !== "null",
   });
 }
