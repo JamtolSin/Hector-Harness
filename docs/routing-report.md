@@ -78,7 +78,9 @@ node skills/coder/route.mjs record ab12cd34 1 --cost-usd 1.25
 
 ## 깨진 줄
 
-원장에 JSON 객체가 아닌 줄이 있으면 `pick`, `record`, `drop`, `run`, `report`는 아무것도 쓰지 않고 파일과 줄 번호를 stderr에 남긴 뒤 exit 1이다. 건너뛰면 샘플이 조용히 사라지므로 자동으로 고치지 않는다. 그 줄을 고치거나 지우고 같은 명령을 다시 실행한다.
+원장에 JSON 객체가 아닌 줄이 있으면 `pick`, `record`, `drop`, `run`, `report`는 아무것도 쓰지 않고 파일과 줄 번호를 stderr에 남긴 뒤 exit 1이다. 건너뛰면 샘플이 조용히 사라지므로 자동으로 고치지 않는다. 그 줄을 고치거나 지우고 같은 명령을 다시 실행한다. 빈 줄에는 샘플이 없으므로 무시한다.
+
+`run`은 작업자를 시작하기 전과 결과를 쓰기 직전에 검사한다. 작업이 끝난 뒤에 멈췄으면 `run`을 다시 하지 말고, 출력된 `model`과 `result`를 `record KIND BASE MODEL RESULT`로 기록한다.
 
 ## 테스트
 

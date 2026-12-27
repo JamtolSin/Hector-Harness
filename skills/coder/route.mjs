@@ -31,20 +31,23 @@ if (action === 'known') process.exit(models.includes(kind) ? 0 : 1)
 
 const dir = process.env.HECTOR_ROUTER_DIR || join(homedir(), '.hector-harness')
 const file = join(dir, 'routing.jsonl')
-// Read before anything is written: a broken line must stop `record` while a retry is still safe.
-const ledger = existsSync(file) ? readFileSync(file, 'utf8') : ''
-const rows = ledger.split('\n').flatMap((line, at) => {
-  if (!line) return []
-  let row = null
-  try { row = JSON.parse(line) } catch { /* reported below, like a line that is no object */ }
-  if (row && typeof row === 'object' && !Array.isArray(row)) return [row]
-  console.error(`Broken line at ${file}:${at + 1}. Repair or delete that line, then run this again. Nothing recorded.`)
-  process.exit(1)
-})
+// Never keep the result: other sessions append too, so every use reads and checks the file as it is now.
+function readLedger() {
+  const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
+  const rows = text.split('\n').flatMap((line, at) => {
+    if (!line.trim()) return []
+    let row = null
+    try { row = JSON.parse(line) } catch { /* reported below, like a line that is no object */ }
+    if (row && typeof row === 'object' && !Array.isArray(row)) return [row]
+    console.error(`Broken line at ${file}:${at + 1}. Repair or delete that line first.`)
+    process.exit(1)
+  })
+  return { text, rows }
+}
 if (action === 'report') {
   // Advisory only: nothing here feeds a `pick` decision. A dropped delegation is not a worker sample.
   const groups = new Map()
-  for (const row of rows) {
+  for (const row of readLedger().rows) {
     if (row.result === 'dropped') continue
     // A pending entry keeps base as it was written, so the same difficulty can arrive as 3 or "3".
     const baseText = String(row.base)
@@ -86,10 +89,11 @@ const entry = byId ? readPending() : { kind, base, model: alias }
 // How the work was delegated. It never feeds a `pick`, and JSON leaves an undefined value out of the row.
 let context = byId ? { id: kind, thinking: entry.thinking ?? undefined, userModel: entry.userModel ?? undefined, startedAt: entry.startedAt ?? undefined } : {}
 function append(model, outcome) {
+  const { text } = readLedger() // a broken line stops here, before the write, so a retry cannot record twice
   mkdirSync(dir, { recursive: true })
   const row = { kind: entry.kind, base: entry.base, model, ...outcome, ...context, at: new Date().toISOString() }
-  appendFileSync(file, (ledger && !ledger.endsWith('\n') ? '\n' : '') + JSON.stringify(row) + '\n')
-  rows.push(row)
+  appendFileSync(file, (text && !text.endsWith('\n') ? '\n' : '') + JSON.stringify(row) + '\n')
+  if (pendingFile) rmSync(pendingFile)
 }
 // No flag means the price is unknown, so the field stays out instead of guessing a number.
 const record = (model, result, fixes) => append(model, { result, fixes, ...(cost === null ? {} : { costUsd: Number(cost) }) })
@@ -98,7 +102,7 @@ if (action === 'drop') append(entry.model, { result: 'dropped', reason: base })
 
 let score = Number(entry.base)
 let samples = 0
-for (const row of rows) {
+for (const row of readLedger().rows) {
   if (row.kind !== entry.kind || row.base !== entry.base || !models.includes(row.model) || row.result === 'dropped') continue
   samples++
   const tier = models.indexOf(row.model) + 1
@@ -110,7 +114,6 @@ for (const row of rows) {
 const next = models[Math.ceil(score) - 1] ?? 'orchestrator'
 const thinking = Number(entry.base) >= 3 ? 'high' : 'low'
 console.log(JSON.stringify({ kind: entry.kind, base: Number(entry.base), score, samples, next, thinking }))
-if (pendingFile) rmSync(pendingFile)
 if (action === 'run') {
   if (next === 'orchestrator') process.exit(2)
   context = { thinking, userModel: false, startedAt: new Date().toISOString() }
@@ -126,8 +129,8 @@ if (action === 'run') {
     if (![0, 1].includes(test.status)) throw new Error('Check unavailable. No sample recorded.')
     if (test.status === 0 || fixes === 3) {
       const outcome = test.status === 0 ? String(fixes) : 'failed'
-      record(next, outcome, fixes)
       console.log(JSON.stringify({ model: next, fixes, result: outcome }))
+      record(next, outcome, fixes)
       process.exitCode = test.status
       break
     }
