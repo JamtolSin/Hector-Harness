@@ -42,11 +42,12 @@ if (action === 'report') {
     const baseText = String(row.base)
     const key = JSON.stringify([row.kind, baseText, row.model])
     let group = groups.get(key)
-    if (!group) groups.set(key, group = { kind: row.kind, base: baseText, model: row.model, samples: 0, failures: 0, rework: 0, costSamples: 0, costTotal: 0 })
+    if (!group) groups.set(key, group = { kind: row.kind, base: baseText, model: row.model, samples: 0, firstPass: 0, failures: 0, rework: 0, costSamples: 0, costTotal: 0 })
     group.samples++
     // Rework comes from the recorded result, never from the `fixes` field a `run` writes beside it.
     if (row.result === 'failed') group.failures++
     else if (Number(row.result) >= 1) group.rework++
+    else if (row.result === '0') group.firstPass++
     if (Number.isFinite(row.costUsd)) {
       group.costSamples++
       group.costTotal += row.costUsd
@@ -57,7 +58,9 @@ if (action === 'report') {
     .sort((a, b) => String(a.kind).localeCompare(String(b.kind)) || Number(a.base) - Number(b.base) || tier(a.model) - tier(b.model))
     .map(({ costTotal, ...group }) => ({
       ...group,
+      firstPassRate: group.firstPass / group.samples,
       reworkRate: group.rework / group.samples,
+      failureRate: group.failures / group.samples,
       meanCostUsd: group.costSamples ? Number((costTotal / group.costSamples).toFixed(6)) : null,
     }))
   console.log(JSON.stringify({ groups: report }))
@@ -72,16 +75,16 @@ function readPending() {
   process.exit(1)
 }
 const entry = byId ? readPending() : { kind, base, model: alias }
-function record(model, result, fixes) {
+// How the work was delegated. It never feeds a `pick`, and JSON leaves an undefined value out of the row.
+let context = byId ? { id: kind, thinking: entry.thinking ?? undefined, userModel: entry.userModel ?? undefined, startedAt: entry.startedAt ?? undefined } : {}
+function append(model, outcome) {
   mkdirSync(dir, { recursive: true })
-  // No flag means the price is unknown, so the field stays out instead of guessing a number.
-  appendFileSync(file, JSON.stringify({ kind: entry.kind, base: entry.base, model, result, fixes, ...(cost === null ? {} : { costUsd: Number(cost) }) }) + '\n')
+  appendFileSync(file, JSON.stringify({ kind: entry.kind, base: entry.base, model, ...outcome, ...context, at: new Date().toISOString() }) + '\n')
 }
+// No flag means the price is unknown, so the field stays out instead of guessing a number.
+const record = (model, result, fixes) => append(model, { result, fixes, ...(cost === null ? {} : { costUsd: Number(cost) }) })
 if (action === 'record') record(entry.model, byId ? base : fixes)
-if (action === 'drop') {
-  mkdirSync(dir, { recursive: true })
-  appendFileSync(file, JSON.stringify({ kind: entry.kind, base: entry.base, model: entry.model, result: 'dropped', reason: base }) + '\n')
-}
+if (action === 'drop') append(entry.model, { result: 'dropped', reason: base })
 
 let score = Number(entry.base)
 let samples = 0
@@ -103,6 +106,7 @@ console.log(JSON.stringify({ kind: entry.kind, base: Number(entry.base), score, 
 if (pendingFile) rmSync(pendingFile)
 if (action === 'run') {
   if (next === 'orchestrator') process.exit(2)
+  context = { thinking, userModel: false, startedAt: new Date().toISOString() }
   let feedback = ''
   for (let fixes = 0; fixes <= 3; fixes++) {
     const worker = spawnSync('vibe', ['--model', next, '--thinking', thinking, '--approval-policy', 'accept-edits',

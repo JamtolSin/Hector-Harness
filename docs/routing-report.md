@@ -12,7 +12,7 @@ node skills/coder/route.mjs report
 인자를 받지 않는다. `report bogus`처럼 덧붙이면 usage를 stderr에 남기고 exit 1이다.
 
 ```json
-{"groups":[{"kind":"feature","base":"3","model":"mistral-5-0-flash","samples":2,"failures":0,"rework":1,"costSamples":1,"reworkRate":0.5,"meanCostUsd":2.5}]}
+{"groups":[{"kind":"feature","base":"3","model":"mistral-5-0-flash","samples":2,"firstPass":1,"failures":0,"rework":1,"costSamples":1,"firstPassRate":0.5,"reworkRate":0.5,"failureRate":0,"meanCostUsd":2.5}]}
 ```
 
 ## 비용 기록
@@ -37,9 +37,12 @@ node skills/coder/route.mjs record ab12cd34 1 --cost-usd 1.25
 |---|---|
 | `kind`, `base`, `model` | 묶음 기준. `base`는 문자열로 맞춰 묶고 출력한다(`3`과 `"3"`은 한 묶음) |
 | `samples` | 그 묶음의 샘플 수. `dropped` 줄은 제외 |
+| `firstPass` | `result`가 0인 샘플 수 (수정 없이 통과) |
 | `failures` | `result`가 `failed`인 샘플 수 |
 | `rework` | `result`가 1 이상인 샘플 수 (수정이 필요했던 실행) |
-| `reworkRate` | `rework / samples` |
+| `firstPassRate` | `firstPass / samples` |
+| `reworkRate` | `rework / samples`. 실패는 들어가지 않으므로 `failureRate`와 같이 본다 |
+| `failureRate` | `failures / samples`. `record`와 `run`이 쓴 줄만 있으면 세 비율의 합은 1이다 |
 | `costSamples` | `costUsd`가 기록된 샘플 수 |
 | `meanCostUsd` | 그 값들의 평균 USD. 기록된 가격이 하나도 없으면 `null` |
 
@@ -52,7 +55,23 @@ node skills/coder/route.mjs record ab12cd34 1 --cost-usd 1.25
 
 `dropped`는 샘플이 아니다. 요구 변경, 취소, 인프라 오류로 뺀 실행은 어떤 묶음에도 들어가지 않는다.
 
+## 원장에 남는 위임 정보
+
+`pick`과 리포트는 이 값을 쓰지 않는다. 모르는 값은 필드를 뺀다.
+
+| 필드 | 뜻 | 남는 줄 |
+|---|---|---|
+| `at` | 기록한 시각 (UTC) | 새 줄 전부 |
+| `id` | 위임 ID | `record ID`, `drop ID` |
+| `startedAt` | 위임(또는 `run`)을 시작한 시각 (UTC). `mode: "wait"` 위임은 시작 시각을 알 수 없어 뺀다 | `record ID`, `drop ID`, `run` |
+| `thinking` | 실제로 위임한 thinking. `pick`보다 높을 수 있다 | `record ID`, `drop ID`, `run` |
+| `userModel` | 사용자가 모델을 지정했으면 `true` | `record ID`, `drop ID`, `run` |
+
+`record ID`의 `at - startedAt`에는 리뷰와 대기 시간이 들어 있어 작업자의 실행 시간이 아니다. 토큰 수는 T3 위임 응답에 없어서 기록하지 않는다.
+
 ## 이전 데이터
+
+위임 정보가 없는 예전 줄도 그대로 읽히고 고치지 않는다.
 
 `costUsd`가 없는 예전 줄은 그대로 읽힌다. 그 줄은 `costSamples`에 들어가지 않을 뿐, 샘플 수와 실패·재작업 계산에는 참여한다.
 `record`의 출력 JSON과 `pick`의 결정은 이번 변경 전과 같다.

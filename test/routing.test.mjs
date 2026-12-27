@@ -33,6 +33,11 @@ test('automatic verification records one terminal sample and excludes tool error
   assert.equal(run(0, 0, '3'), 0)
   const rows = readFileSync(join(dir, 'routing.jsonl'), 'utf8').trim().split('\n').map(JSON.parse)
   assert.deepEqual(rows.map(r => [r.base, r.result, r.fixes]), [['2', '0', 0], ['2', 'failed', 3], ['3', '0', 0]])
+  assert.deepEqual(rows.map(r => [r.thinking, r.userModel, 'id' in r]), [['low', false, false], ['low', false, false], ['high', false, false]])
+  for (const r of rows) {
+    assert.equal(new Date(r.startedAt).toISOString(), r.startedAt)
+    assert.ok(r.startedAt <= r.at)
+  }
 })
 
 test('Vibe learns from verified deliveries within one kind and base', t => {

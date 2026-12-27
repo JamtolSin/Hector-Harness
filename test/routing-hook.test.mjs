@@ -106,9 +106,11 @@ test('a finished delegation blocks a commit until it is recorded', t => {
   const idFirst = digest(first)
   const idSecond = digest(second)
   assert.deepEqual(pendingFiles(), [idFirst + '.json', idSecond + '.json'].sort())
-  assert.deepEqual(pending(idFirst), {
+  const { startedAt, ...saved } = pending(idFirst)
+  assert.equal(new Date(startedAt).toISOString(), startedAt)
+  assert.deepEqual(saved, {
     id: idFirst, session: 'session-a', taskId: first, childThreadId: 'thread-a',
-    kind: 'feature', base: '2', model: 'mistral-5-0-flash', finished: false,
+    kind: 'feature', base: '2', model: 'mistral-5-0-flash', thinking: 'low', userModel: false, finished: false,
   })
 
   // Workers still running never block.
@@ -122,12 +124,15 @@ test('a finished delegation blocks a commit until it is recorded', t => {
   assert.match(reason, /feature 2 mistral-5-0-flash/)
 
   // Recording one by id leaves the other in place.
+  const startedSecond = pending(idSecond).startedAt
   const recorded = routeRun('record', idSecond, '0')
   assert.equal(recorded.status, 0, recorded.stderr)
   assert.deepEqual(JSON.parse(recorded.stdout).samples, 1)
   assert.deepEqual(pendingFiles(), [idFirst + '.json'])
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'routing.jsonl'), 'utf8').trim()),
-    { kind: 'feature', base: '2', model: 'mistral-5-0-flash', result: '0' })
+  const { at, ...row } = JSON.parse(readFileSync(join(dir, 'routing.jsonl'), 'utf8').trim())
+  assert.deepEqual(row, { kind: 'feature', base: '2', model: 'mistral-5-0-flash', result: '0',
+    id: idSecond, thinking: 'low', userModel: false, startedAt: startedSecond })
+  assert.ok(startedSecond <= at)
   allow(commit())
 
   // A correction runs the same child again and its next completion blocks again.
@@ -136,6 +141,7 @@ test('a finished delegation blocks a commit until it is recorded', t => {
   assert.deepEqual(pendingFiles(), [idFirst + '.json'])
   assert.equal(pending(idFirst).taskId, again)
   assert.equal(pending(idFirst).finished, false)
+  assert.equal(pending(idFirst).startedAt, startedAt)
   allow(commit())
   allow(event('PostToolUse', 'mcp__t3-code__t3_thread_send', { threadId: 'thread-unknown' }, { taskId: 'node:delegated-task:zzz' }))
   allow(event('PostToolUse', 'mcp__t3-code__t3_thread_send', { threadId: 'thread-a' }, { taskId: 'node:delegated-task:aaa3', latestTerminalStatus: 'completed' }))
@@ -150,6 +156,24 @@ test('a finished delegation blocks a commit until it is recorded', t => {
   allow(event('PostToolUse', 'mcp__t3-code__delegate_task', delegation({ task, model: 'some-other-model' }),
     { taskId: 'node:delegated-task:zzz', childThreadId: 'thread-z', latestTerminalStatus: 'completed' }))
   assert.deepEqual(pendingFiles(), [])
+})
+
+test('the saved delegation says what was really delegated and who chose the model', t => {
+  const { event, allow, pending } = setup(t)
+  const save = (taskId, options) => {
+    allow(event('PostToolUse', 'mcp__t3-code__delegate_task', options, { taskId, childThreadId: 'thread-h', latestTerminalStatus: null }))
+    return pending(digest(taskId))
+  }
+  const raised = save('node:delegated-task:hhh', delegation({ thinking: 'high' }))
+  assert.deepEqual([raised.thinking, raised.userModel], ['high', false])
+  const named = save('node:delegated-task:iii', delegation({ task: 'Route: feature 2 user-model', model: 'zai-glm-5-3', thinking: undefined }))
+  assert.equal(named.userModel, true)
+  const bare = delegation({ task: 'Route: feature 2 user-model' })
+  delete bare.target.options
+  assert.equal('thinking' in save('node:delegated-task:jjj', bare), false)
+  // The hook runs after the call returns, so a call that waited for the worker has no known start.
+  assert.equal('startedAt' in raised, true)
+  assert.equal('startedAt' in save('node:delegated-task:kkk', { ...delegation(), mode: 'wait' }), false)
 })
 
 test('the transcript completion row blocks the commit, even after a broken line', t => {
@@ -224,8 +248,10 @@ test('drop removes the block and leaves score and samples unchanged', t => {
   assert.equal(dropped.status, 0, dropped.stderr)
   assert.deepEqual(pendingFiles(), [])
   assert.deepEqual(JSON.parse(routeRun('pick', 'test', '2').stdout), before)
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'routing.jsonl'), 'utf8').trim()),
-    { kind: 'test', base: '2', model: 'mistral-5-0-flash', result: 'dropped', reason: 'provider was unavailable' })
+  const { at, startedAt, ...row } = JSON.parse(readFileSync(join(dir, 'routing.jsonl'), 'utf8').trim())
+  assert.deepEqual(row, { kind: 'test', base: '2', model: 'mistral-5-0-flash', result: 'dropped', reason: 'provider was unavailable',
+    id, thinking: 'low', userModel: false })
+  assert.ok(startedAt <= at)
   allow(commit())
   const kept = readFileSync(join(dir, 'routing.jsonl'), 'utf8')
   assert.equal(routeRun('drop', id, '').status, 1)
