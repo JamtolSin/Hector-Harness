@@ -12,16 +12,17 @@ const usd = /^(0|[1-9]\d*)(\.\d+)?$/
 const [action, kind, base, ...params] = process.argv.slice(2)
 const cost = action === 'record' && params[params.length - 2] === '--cost-usd' ? params.splice(-2)[1] : null
 // A retry names the models that already failed this task: `not MODEL...`. The shared history cannot tell tasks apart.
-const failed = []
-const retry = (action === 'pick' || action === 'run') && params[0] === 'not'
-if (retry) for (params.shift(); models.includes(params[0]);) failed.push(params.shift())
+// The word before `--` is the task of a `run`, whatever it says.
+const end = action === 'pick' ? params.length : action === 'run' ? params.indexOf('--') - 1 : 0
+const retry = end > 0 && params[0] === 'not'
+const failed = retry ? params.splice(0, end).slice(1) : []
 const [task, separator, check, ...args] = params
 const [alias, fixes] = params
 // A delegation id names its file in pending/. Hooks/routing.mjs writes it; only `record ID` and `drop ID` read it.
 const byId = (action === 'record' || action === 'drop') && /^[0-9a-f]{8}$/.test(kind ?? '')
 // The shape alone is not enough: 400 digits pass the pattern and `Number` turns them into Infinity, which JSON writes as null.
 const priced = cost === null || (usd.test(cost) && Number.isFinite(Number(cost)))
-const valid = priced && (!retry || failed.length) && (
+const valid = priced && (!retry || (failed.length && failed.every((model) => models.includes(model)))) && (
   action === 'report' ? kind === undefined && base === undefined :
   (action === 'pick' || action === 'known') ? !params.length :
   action === 'run' ? task?.trim() && separator === '--' && check :
@@ -113,10 +114,16 @@ const UNDATED = '2026-12-27T00:00:00.000Z' // rows from before `at` existed
 // The rule is explained in SKILL.md. Every choice comes from the last results of each model in this kind and base.
 function choose() {
   const now = Date.now()
+  // Only values in the form the router writes are evidence. Anything else must neither count nor throw: `record` has written by now.
+  const digits = (value) => typeof value === 'number' ? String(value) : value // old rows can hold base as a number
+  const age = (at = UNDATED) => {
+    const time = typeof at === 'string' ? Date.parse(at) : NaN
+    return !Number.isNaN(time) && new Date(time).toISOString() === at ? now - time : NaN
+  }
   const cell = readLedger().rows
-    .filter((row) => row.kind === entry.kind && String(row.base) === String(entry.base) && results.test(row.result))
-    .map((row) => ({ model: row.model, cost: row.result === 'failed' ? 4 : Number(row.result), age: now - Date.parse(row.at === undefined ? UNDATED : row.at) }))
-    .filter(({ age }) => age >= 0 && age < 30 * DAY) // an unreadable date is NaN and fails both
+    .filter((row) => row.kind === entry.kind && digits(row.base) === digits(entry.base) && typeof row.result === 'string' && results.test(row.result))
+    .map((row) => ({ model: row.model, cost: row.result === 'failed' ? 4 : Number(row.result), age: age(row.at) }))
+    .filter(({ age }) => age >= 0 && age < 30 * DAY) // NaN fails both
   const recent = models.map((model) => cell.filter((row) => row.model === model).slice(-5))
   const states = recent.map((rows, tier) => {
     if (failed.includes(models[tier])) return 'failed'

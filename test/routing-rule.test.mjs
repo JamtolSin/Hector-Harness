@@ -81,7 +81,8 @@ test('old, foreign and unreadable rows', t => {
   const pick = setup(t)
   const [clean] = history('N0')
   assert.deepEqual([pick(4, [{ ...clean, base: 4 }, clean]).next, pick(4, [{ ...clean, base: 4 }, clean]).samples], [models.N, 2])
-  for (const other of [{ result: null }, { result: undefined }, { result: 'oops' }, { result: '-1' }, { model: 'some-other-model' }, { at: null }, { at: 'invalid' }, { kind: 'docs' }, { base: '3' }]) {
+  for (const other of [{ result: null }, { result: undefined }, { result: 'oops' }, { result: '-1' }, { model: 'some-other-model' }, { at: null }, { at: 'invalid' },
+    { at: '2027-02-29T00:00:00.000Z' }, { at: { toString: 1 } }, { at: [clean.at] }, { result: 0 }, { result: ['0'] }, { base: [4] }, { kind: 'docs' }, { base: '3' }]) {
     const { next, samples } = pick(4, [clean, { ...clean, ...other }])
     assert.deepEqual([next, samples], [models.G, 1], JSON.stringify(other))
   }
@@ -99,6 +100,14 @@ test('the output has no score, and a retry needs known models', t => {
   assert.equal(status('pick', 'feature', '3', 'not', models.D, models.G), 0)
   for (const args of [['pick', 'feature', '3', 'not'], ['pick', 'feature', '3', 'not', 'glm'], ['pick', 'feature', '3', models.D],
     ['run', 'feature', '3', 'not', 'task', '--', 'true'], ['record', 'feature', '3', 'not', models.D, '0']]) assert.equal(status(...args), 1, args.join(' '))
+  // The word before `--` is the task, whatever it says.
+  const vibe = `data:text/javascript,${encodeURIComponent("import cp from 'node:child_process'; import { syncBuiltinESMExports } from 'node:module'; const { spawnSync } = cp; cp.spawnSync = (cmd, ...rest) => cmd === 'vibe' ? { status: 0 } : spawnSync(cmd, ...rest); syncBuiltinESMExports()")}`
+  const dir = mkdtempSync(join(tmpdir(), 'hector-task-'))
+  t.after(() => rmSync(dir, { recursive: true }))
+  for (const words of [['not'], ['not', models.N, models.F]]) {
+    const ran = spawnSync(process.execPath, ['--import', vibe, script, 'run', 'docs', '1', ...words, '--', process.execPath, '-e', ''], { encoding: 'utf8', env: { ...process.env, HECTOR_ROUTER_DIR: dir } })
+    assert.equal(ran.status, 0, ran.stderr)
+  }
   // Every model excluded: `run` stops before it starts a worker.
   assert.equal(status('run', 'feature', '4', 'not', models.G, 'task', '--', 'true'), 2)
 })
