@@ -15,8 +15,8 @@ const T3_TOOL = /^mcp__t3[-_]code\w*__(delegate_task|t3_thread_send)$/;
 const VIBE = "acpRegistry_mistral_vibe";
 const IGNORED = ["research", "review", "design"];
 const KINDS = "bugfix|feature|refactor|test|docs";
-const ROUTE_LINE = new RegExp(`^Route:\\s+(${KINDS})\\s+([1-4])(\\s+user-model)?$`);
-const FORMAT = "The delegation task needs its own line `Route: KIND BASE` (KIND bugfix|feature|refactor|test|docs, BASE 1-4), or `Route: KIND BASE user-model` when the user named the model.";
+const ROUTE_LINE = new RegExp(`^Route:\\s+(${KINDS})\\s+([1-4])(?:\\s+(user-model)|\\s+not\\s+(\\S.*))?$`);
+const FORMAT = "The delegation task needs its own line `Route: KIND BASE` (KIND bugfix|feature|refactor|test|docs, BASE 1-4), or `Route: KIND BASE user-model` when the user named the model, or `Route: KIND BASE not MODEL...` to retry a task with the full names of the models that failed it.";
 const COMMIT = /^git(?:\s+(?:-C\s+\S+|-c\s+\S+|--no-pager|--[a-z-]+(?:=\S+)?))*\s+commit(?:\s|$)/;
 // The response arrives as an object, a JSON string or an array of text blocks, so each quote may
 // still be backslash-escaped, in any number of layers.
@@ -43,7 +43,8 @@ function planned(input) {
     const text = line.trim();
     if (!text.startsWith("Route:")) continue;
     const match = text.match(ROUTE_LINE);
-    return match ? { kind: match[1], base: match[2], userModel: !!match[3] } : { text };
+    const failed = match?.[4]?.split(/\s+/) ?? [];
+    return match && failed.every(known) ? { kind: match[1], base: match[2], userModel: !!match[3], failed } : { text };
   }
   return {};
 }
@@ -55,7 +56,7 @@ function router(...args) {
 }
 
 function chosen(plan) {
-  const result = router("pick", plan.kind, plan.base);
+  const result = router("pick", plan.kind, plan.base, ...(plan.failed.length ? ["not", ...plan.failed] : []));
   if (result.status !== 0) throw new Error(`route.mjs pick ${plan.kind} ${plan.base} exited ${result.status}: ${result.stderr.trim().split("\n")[0]}`);
   return JSON.parse(result.stdout);
 }

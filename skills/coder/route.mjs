@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 
-// Initial routing order, adjustable independently of the recorded aliases.
+// Cheapest first. The order is the routing order, adjustable independently of the recorded aliases.
 const models = ['mistral-5-0-nano', 'mistral-5-0-flash', 'deepseek-v4-1-flash-1017', 'zai-glm-5-3']
 const kinds = ['bugfix', 'feature', 'refactor', 'test', 'docs']
 const results = /^(0|[1-9]\d*|failed)$/
@@ -11,20 +11,24 @@ const results = /^(0|[1-9]\d*|failed)$/
 const usd = /^(0|[1-9]\d*)(\.\d+)?$/
 const [action, kind, base, ...params] = process.argv.slice(2)
 const cost = action === 'record' && params[params.length - 2] === '--cost-usd' ? params.splice(-2)[1] : null
+// A retry names the models that already failed this task: `not MODEL...`. The shared history cannot tell tasks apart.
+const failed = []
+const retry = (action === 'pick' || action === 'run') && params[0] === 'not'
+if (retry) for (params.shift(); models.includes(params[0]);) failed.push(params.shift())
 const [task, separator, check, ...args] = params
 const [alias, fixes] = params
 // A delegation id names its file in pending/. Hooks/routing.mjs writes it; only `record ID` and `drop ID` read it.
 const byId = (action === 'record' || action === 'drop') && /^[0-9a-f]{8}$/.test(kind ?? '')
 // The shape alone is not enough: 400 digits pass the pattern and `Number` turns them into Infinity, which JSON writes as null.
 const priced = cost === null || (usd.test(cost) && Number.isFinite(Number(cost)))
-const valid = priced && (
+const valid = priced && (!retry || failed.length) && (
   action === 'report' ? kind === undefined && base === undefined :
   (action === 'pick' || action === 'known') ? !params.length :
   action === 'run' ? task?.trim() && separator === '--' && check :
   byId ? !params.length && (action === 'drop' ? !!base?.trim() : results.test(base ?? '')) :
   action === 'record' && params.length === 2 && models.includes(alias) && results.test(fixes))
 if (!valid || (!byId && !['known', 'report'].includes(action) && (!kinds.includes(kind) || !/^[1-4]$/.test(base ?? '')))) {
-  console.error(`Usage: node route.mjs pick ${kinds.join('|')} 1..4 | known MODEL | report | record ${kinds.join('|')} 1..4 ALIAS FIXES_OR_failed [--cost-usd NUMBER] | record ID FIXES_OR_failed [--cost-usd NUMBER] | drop ID "REASON" | run ${kinds.join('|')} 1..4 "TASK" -- CHECK [ARGS...]`)
+  console.error(`Usage: node route.mjs pick ${kinds.join('|')} 1..4 [not FAILED_MODEL...] | known MODEL | report | record ${kinds.join('|')} 1..4 ALIAS FIXES_OR_failed [--cost-usd NUMBER] | record ID FIXES_OR_failed [--cost-usd NUMBER] | drop ID "REASON" | run ${kinds.join('|')} 1..4 [not FAILED_MODEL...] "TASK" -- CHECK [ARGS...]`)
   process.exit(1)
 }
 if (action === 'known') process.exit(models.includes(kind) ? 0 : 1)
@@ -104,20 +108,36 @@ const record = (model, result, fixes) => append(model, { result, fixes, ...(cost
 if (action === 'record') record(entry.model, byId ? base : fixes)
 if (action === 'drop') append(entry.model, { result: 'dropped', reason: base })
 
-let score = Number(entry.base)
-let samples = 0
-for (const row of readLedger().rows) {
-  if (row.kind !== entry.kind || row.base !== entry.base || !models.includes(row.model) || row.result === 'dropped') continue
-  samples++
-  const tier = models.indexOf(row.model) + 1
-  // Judge the actual worker, including overrides. Two clean runs move down one tier.
-  if (row.result === '0') score = Math.max(1, Math.min(score, tier) - 0.5)
-  else if (row.result === 'failed' || Number(row.result) >= 3) score = Math.min(5, Math.max(score, tier + 1))
-  else score = tier
+const DAY = 864e5
+const UNDATED = '2026-12-27T00:00:00.000Z' // rows from before `at` existed
+// The rule is explained in SKILL.md. Every choice comes from the last results of each model in this kind and base.
+function choose() {
+  const now = Date.now()
+  const cell = readLedger().rows
+    .filter((row) => row.kind === entry.kind && String(row.base) === String(entry.base) && results.test(row.result))
+    .map((row) => ({ model: row.model, cost: row.result === 'failed' ? 4 : Number(row.result), age: now - Date.parse(row.at === undefined ? UNDATED : row.at) }))
+    .filter(({ age }) => age >= 0 && age < 30 * DAY) // an unreadable date is NaN and fails both
+  const recent = models.map((model) => cell.filter((row) => row.model === model).slice(-5))
+  const states = recent.map((rows, tier) => {
+    if (failed.includes(models[tier])) return 'failed'
+    const last = rows.at(-1)
+    if (last?.cost >= 3 && last.age < 7 * DAY) return 'resting'
+    if (rows.length < 2) return 'new'
+    return rows.reduce((sum, { cost }) => sum + cost, 0) <= rows.length ? 'good' : 'bad'
+  })
+  const samples = recent.flat().length
+  const good = states.indexOf('good')
+  if (good >= 0) {
+    const trial = !retry && states[good - 1] === 'new' && recent[good].every(({ cost }) => cost === 0)
+    return { samples, next: models[trial ? good - 1 : good] }
+  }
+  // Above every model that failed this task, and never below the base.
+  const from = Math.max(entry.base - 1, ...failed.map((model) => models.indexOf(model) + 1))
+  return { samples, next: models.find((_, tier) => tier >= from && states[tier] === 'new') ?? 'orchestrator' }
 }
-const next = models[Math.ceil(score) - 1] ?? 'orchestrator'
+const { samples, next } = choose()
 const thinking = Number(entry.base) >= 3 ? 'high' : 'low'
-console.log(JSON.stringify({ kind: entry.kind, base: Number(entry.base), score, samples, next, thinking }))
+console.log(JSON.stringify({ kind: entry.kind, base: Number(entry.base), samples, next, thinking }))
 if (action === 'run') {
   if (next === 'orchestrator') process.exit(2)
   context = { thinking, userModel: false, startedAt: new Date().toISOString() }

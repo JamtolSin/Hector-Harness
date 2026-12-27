@@ -72,6 +72,18 @@ test('a Vibe code delegation must use the model the router picks', t => {
   allow(pre(delegation({ model: 'mistral-5-0-nano', provider: 'other-provider' })))
 })
 
+test('a retry names the failed models in its Route line', t => {
+  const { event, allow, refused } = setup(t)
+  const pre = (route, model) => event('PreToolUse', 'mcp__t3-code__delegate_task', delegation({ task: 'Do it.\nRoute: ' + route, model, thinking: 'high' }))
+  assert.match(refused(pre('feature 2 not mistral-5-0-flash', 'mistral-5-0-flash')), /deepseek-v4-1-flash-1017/)
+  allow(pre('feature 2 not mistral-5-0-flash', 'deepseek-v4-1-flash-1017'))
+  allow(pre('feature 2 not mistral-5-0-flash deepseek-v4-1-flash-1017', 'zai-glm-5-3'))
+  assert.match(refused(pre('feature 4 not zai-glm-5-3', 'zai-glm-5-3')), /no worker left/)
+  // An unknown name must not switch the check off.
+  assert.match(refused(pre('feature 2 not flash', 'mistral-5-0-flash')), /Malformed Route line/)
+  assert.match(refused(pre('feature 2 not', 'mistral-5-0-flash')), /Malformed Route line/)
+})
+
 test('Codex tool names and transcript rows are checked like those of Claude Code', t => {
   const { transcript, event, allow, refused, commit } = setup(t)
   for (const server of ['t3_code', 't3_code_direct'])
@@ -87,7 +99,7 @@ test('Codex tool names and transcript rows are checked like those of Claude Code
 
 test('an exhausted router refuses and names the way out', t => {
   const { dir, event, refused } = setup(t)
-  writeFileSync(join(dir, 'routing.jsonl'), JSON.stringify({ kind: 'refactor', base: '4', model: 'zai-glm-5-3', result: 'failed' }) + '\n')
+  writeFileSync(join(dir, 'routing.jsonl'), JSON.stringify({ kind: 'refactor', base: '4', model: 'zai-glm-5-3', result: 'failed', at: new Date().toISOString() }) + '\n')
   const reason = refused(event('PreToolUse', 'mcp__t3-code__delegate_task', delegation({ task: 'Do it.\nRoute: refactor 4' })))
   assert.match(reason, /no worker left/)
   assert.match(reason, /Route: refactor 4 user-model/)
@@ -236,7 +248,7 @@ test('only a real git commit command is inspected', t => {
   assert.match(refused(run('git commit -m x', 'PowerShell')), /record [0-9a-f]{8}/)
 })
 
-test('drop removes the block and leaves score and samples unchanged', t => {
+test('drop removes the block and leaves the next pick and its samples unchanged', t => {
   const { dir, event, allow, refused, pendingFiles, routeRun, commit } = setup(t)
   const taskId = 'node:delegated-task:fff'
   const id = digest(taskId)
