@@ -42,7 +42,7 @@ node skills/coder/route.mjs record ab12cd34 1 --cost-usd 1.25
 | `rework` | `result`가 1 이상인 샘플 수 (수정이 필요했던 실행) |
 | `firstPassRate` | `firstPass / samples` |
 | `reworkRate` | `rework / samples`. 실패는 들어가지 않으므로 `failureRate`와 같이 본다 |
-| `failureRate` | `failures / samples`. 세 비율의 합은 1이다 |
+| `failureRate` | `failures / samples`. `record`와 `run`이 쓴 줄만 있으면 세 비율의 합은 1이다 |
 | `costSamples` | `costUsd`가 기록된 샘플 수 |
 | `meanCostUsd` | 그 값들의 평균 USD. 기록된 가격이 하나도 없으면 `null` |
 

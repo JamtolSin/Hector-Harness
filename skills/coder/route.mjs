@@ -47,7 +47,7 @@ if (action === 'report') {
     // Rework comes from the recorded result, never from the `fixes` field a `run` writes beside it.
     if (row.result === 'failed') group.failures++
     else if (Number(row.result) >= 1) group.rework++
-    else group.firstPass++
+    else if (row.result === '0') group.firstPass++
     if (Number.isFinite(row.costUsd)) {
       group.costSamples++
       group.costTotal += row.costUsd
@@ -75,8 +75,8 @@ function readPending() {
   process.exit(1)
 }
 const entry = byId ? readPending() : { kind, base, model: alias }
-// How the work was delegated. It never feeds a `pick`, and JSON leaves an unknown (undefined) value out of the row.
-let context = byId ? { id: kind, thinking: entry.thinking, userModel: entry.userModel, startedAt: entry.startedAt } : {}
+// How the work was delegated. It never feeds a `pick`, and JSON leaves an undefined value out of the row.
+let context = byId ? { id: kind, thinking: entry.thinking ?? undefined, userModel: entry.userModel ?? undefined, startedAt: entry.startedAt ?? undefined } : {}
 function append(model, outcome) {
   mkdirSync(dir, { recursive: true })
   appendFileSync(file, JSON.stringify({ kind: entry.kind, base: entry.base, model, ...outcome, ...context, at: new Date().toISOString() }) + '\n')

@@ -93,8 +93,10 @@ test('a row carries its delegation context, leaves unknown values out and never 
   const context = { thinking: 'high', userModel: true, startedAt: '2026-12-27T00:00:00.000Z' }
   pending('ab12cd34', context)
   pending('ab12cd35', {}) // written before the context fields existed
+  pending('ab12cd36', { thinking: null, userModel: null, startedAt: null })
   assert.equal(router(dir, 'record', 'ab12cd34', '0').status, 0)
   assert.equal(router(dir, 'record', 'ab12cd35', '0').status, 0)
+  assert.equal(router(dir, 'record', 'ab12cd36', '0').status, 0)
   const last = router(dir, 'record', 'feature', '3', 'mistral-5-0-flash', '1')
   assert.equal(last.status, 0)
   const written = rows(dir)
@@ -102,6 +104,7 @@ test('a row carries its delegation context, leaves unknown values out and never 
   assert.deepEqual(written.map(({ at, ...row }) => row), [
     { ...common, id: 'ab12cd34', ...context },
     { ...common, id: 'ab12cd35' },
+    { ...common, id: 'ab12cd36' },
     { ...common, model: 'mistral-5-0-flash', result: '1' },
   ])
   for (const { at } of written) assert.equal(new Date(at).toISOString(), at)
@@ -110,6 +113,15 @@ test('a row carries its delegation context, leaves unknown values out and never 
   assert.equal(last.stdout.toString(), picked)
   writeFileSync(join(dir, 'routing.jsonl'), written.map(({ kind, base, model, result }) => JSON.stringify({ kind, base, model, result }) + '\n').join(''))
   assert.equal(router(dir, 'pick', 'feature', '3').stdout.toString(), picked)
+})
+
+test('only a recorded 0 is a first pass, never an unreadable result', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hector-result-'))
+  t.after(() => rmSync(dir, { recursive: true }))
+  writeFileSync(join(dir, 'routing.jsonl'), ['0', undefined, null, 'oops', '-1']
+    .map((result) => JSON.stringify({ kind: 'feature', base: '3', model: 'mistral-5-0-nano', result }) + '\n').join(''))
+  const [group] = report(dir).groups
+  assert.deepEqual([group.samples, group.firstPass, group.firstPassRate], [5, 1, 1 / 5])
 })
 
 test('report on an empty ledger has no groups', t => {
