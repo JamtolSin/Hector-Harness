@@ -100,7 +100,7 @@ test('every pick asks again, and unknown usage keeps the routing going with a wa
   assert.deepEqual(pick(), open)
   account(budget(33, 100))
   assert.deepEqual(pick(), paused('week', WEEK))
-  for (const [value, mode] of [[null, 'closed'], [null, 'refused'], [null], [{}], [budget(100, 0, { windows: 3 })], [budget(100, 0, { windows: 'garbage' })], [budget(30, 0, { windows: { name: 'week', usagePercentage: 100 } })],
+  for (const [value, mode] of [[null, 'closed'], [null, 'refused'], [null], [{}], [budget(100, 0, { windows: 3 })], [budget(100, 0, { windows: 'garbage' })], [budget(100, 0, { windows: '' })], [budget(30, 0, { windows: { name: 'week', usagePercentage: 100 } })],
     [budget(33, 0, { windows: [{ name: 'week' }] })], [budget(33, 0, { windows: [{ usagePercentage: 100, resetsAt: WEEK }] })],
     [budget(100, 0, { paygEnabled: 'false' })], [null, 'long']]) {
     account(value, { mode })

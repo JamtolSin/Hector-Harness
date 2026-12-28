@@ -72,7 +72,7 @@ export async function vibeLimit() {
     ])
     const budget = account?.budget
     const windows = [{ name: 'month', usagePercentage: budget?.usagePercentage, resetsAt: budget?.resetAt }, ...budget?.windows ?? []]
-    if (![true, false, undefined, null].includes(budget?.paygEnabled) || !windows.every((window) => typeof window?.name === 'string' && Number.isFinite(window.usagePercentage)))
+    if (!Array.isArray(budget?.windows ?? []) || ![true, false, undefined, null].includes(budget?.paygEnabled) || !windows.every((window) => typeof window?.name === 'string' && Number.isFinite(window.usagePercentage)))
       throw new Error('no readable budget in the answer')
     if (budget.paygEnabled) return null // more use is billed, not stopped
     const full = windows
