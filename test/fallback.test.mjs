@@ -124,3 +124,18 @@ test('an agent that hangs or fails is stopped together with what it started', op
       assert.throws(() => process.kill(Number(readFileSync(join(dir, name + '.pid'), 'utf8')), 0), { code: 'ESRCH' }, name + end)
   }
 })
+
+test('the hook names the target, and run does not start another agent', options, t => {
+  const { dir, env, set, start } = setup(t)
+  const refusal = () => JSON.parse(spawnSync(process.execPath, [hook], { encoding: 'utf8', env, input: JSON.stringify({
+    session_id: 's', hook_event_name: 'PreToolUse', tool_name: 'mcp__t3-code__delegate_task',
+    tool_input: { task: 'Route: feature 2', role: 'implementation', target: { providerInstanceId: 'acpRegistry_mistral_vibe', model: 'mistral-5-0-flash', options: { thinking: 'low' } } } }) }).stdout)
+    .hookSpecificOutput.permissionDecisionReason
+  set({ codex: codex(0, 0), claude: claude(50, 50) })
+  assert.ok(refusal().endsWith('Delegate with target {"providerInstanceId":"codex","model":"gpt-6.2-sol","options":{"reasoningEffort":"low"}}.'), refusal())
+  const run = start('run', 'feature', '2', 'task', '--', process.execPath, '-e', '')
+  assert.deepEqual([run.status, JSON.parse(run.stdout).next], [2, 'orchestrator'])
+  set({ codex: codex(100, 0), claude: claude(100, 50) })
+  assert.match(refusal(), /Do this work yourself\.$/)
+  assert.equal(existsSync(join(dir, 'routing.jsonl')), false)
+})
