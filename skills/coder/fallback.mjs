@@ -30,8 +30,8 @@ async function claudeUsed(program, cwd) {
   const { is_error: failed, result } = JSON.parse(out)
   if (failed) throw new Error('claude reported an error')
   return ['Current session', 'Current week (all models)'].map((label) => {
-    const lines = result.split('\n').filter((line) => line.startsWith(label))
-    return Number(lines.length === 1 ? lines[0].slice(label.length).match(/^: (\d+)% used/)?.[1] ?? NaN : NaN)
+    const parts = result.split(label)
+    return Number(parts.length === 2 ? parts[1].match(/^: (\d+)% used/)?.[1] ?? NaN : NaN)
   })
 }
 

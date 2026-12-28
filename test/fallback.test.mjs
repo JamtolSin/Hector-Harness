@@ -88,7 +88,8 @@ test('the base decides the model and the effort', options, t => {
 
 test('unknown usage never counts as room', options, t => {
   const { set, stub, pick } = setup(t)
-  for (const text of [undefined, 'Session: 0% used', claude(3, 4).replace(' (all models)', ''), claude(3, 4).replace('Current session', 'Session'), claude(3, 4) + '\nCurrent session: 100% used', claude(3, 4) + '\nCurrent session: 100.0% used']) {
+  for (const text of [undefined, 'Session: 0% used', claude(3, 4).replace(' (all models)', ''), claude(3, 4).replace('Current session', 'Session'), claude(3, 4) + '\nCurrent session: 100% used', claude(3, 4) + '\nCurrent session: 100.0% used',
+    claude(3, 4) + '\rCurrent session: 100% used', claude(3, 4) + '\u2028Current week (all models): 100% used']) {
     set({ codex: codex(98, 98), claude: text })
     const { next, warnings } = pick()
     assert.equal(next, 'gpt-6-luna', text)
