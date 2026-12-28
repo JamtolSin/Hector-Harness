@@ -1,7 +1,7 @@
 # 라우팅 비용/재작업 리포트
 
 `skills/coder/route.mjs report`가 `~/.hector-harness/routing.jsonl`을 읽어 kind/base/model별 조언용 요약을 출력한다.
-`pick`의 모델 선택은 이 리포트를 쓰지 않는다. 리포트는 전체 기록을 세고, `pick`은 모델마다 30일 안의 마지막 5건만 본다(규칙은 [coder 스킬](../skills/coder/SKILL.md)의 Vibe worker selection 5번). 값을 자동으로 적용하지도 않고, 단가를 추정하지도 않는다.
+`pick`의 모델 선택은 이 리포트를 쓰지 않는다. 리포트는 전체 기록을 세고, `pick`은 모델마다 30일 안의 마지막 5건만 본다(규칙은 [coder 스킬](../skills/coder/SKILL.md)의 Vibe worker selection 6번). 값을 자동으로 적용하지도 않고, 단가를 추정하지도 않는다.
 
 ## 사용법
 

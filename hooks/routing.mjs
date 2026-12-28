@@ -58,6 +58,7 @@ function router(...args) {
 function chosen(plan) {
   const result = router("pick", plan.kind, plan.base, ...(plan.failed.length ? ["not", ...plan.failed] : []));
   if (result.status !== 0) throw new Error(`route.mjs pick ${plan.kind} ${plan.base} exited ${result.status}: ${result.stderr.trim().split("\n")[0]}`);
+  process.stderr.write(result.stderr); // such as unknown Vibe usage
   return JSON.parse(result.stdout);
 }
 
@@ -80,6 +81,7 @@ function preTool(data, plan) {
   if (!plan.kind) return deny((plan.text ? `Malformed Route line "${plan.text}". ` : "The task has no Route line. ") + FORMAT);
   if (plan.userModel) return allow();
   const pick = chosen(plan);
+  if (pick.reason === "vibe-limit") return deny(`Vibe is paused: its usage limit for the ${pick.window} is full${pick.until ? ` until ${pick.until}` : ""}, and all Vibe models share it. Do this work yourself.`);
   if (pick.next === "orchestrator") return deny(`The router has no worker left for ${plan.kind} ${plan.base}: do this work yourself, or name the model in the Route line (\`Route: ${plan.kind} ${plan.base} user-model\`).`);
   const { model, options } = target(data);
   if (model !== pick.next || !["high", pick.thinking].includes(options?.thinking))
