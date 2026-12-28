@@ -174,6 +174,30 @@ function mergeHooks(file, add, only = null) {
   return true;
 }
 
+// ---- Codex leaves skill descriptions out of its prompt by default, so it picks skills by name alone.
+// Any value the user already set wins; only the line that carries our mark is ever removed.
+const CODEX_FEATURE = "omit_skill_descriptions = false # Hector-Harness";
+function codexSkillDescriptions(on) {
+  const dir = path.join(HOME, ".codex"), file = path.join(dir, "config.toml");
+  if (!fs.existsSync(dir)) return;
+  log("Codex skill descriptions");
+  const cur = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+  const eol = cur.includes("\r\n") ? "\r\n" : "\n";
+  let next;
+  if (!on) next = cur.split(eol).filter((l) => l !== CODEX_FEATURE).join(eol);
+  else if (/^[^#\r\n]*\bomit_skill_descriptions\b/m.test(cur)) return;
+  else if (/^\s*features\s*[.=]/m.test(cur)) return warn(`${file} sets features inline; add omit_skill_descriptions = false there yourself`);
+  else {
+    const header = cur.match(/^[ \t]*\[[ \t]*features[ \t]*\][^\r\n]*/m);
+    const at = header ? header.index + header[0].length : 0;
+    next = header ? cur.slice(0, at) + eol + CODEX_FEATURE + cur.slice(at)
+      : cur + (cur && !cur.endsWith("\n") ? eol : "") + (cur ? eol : "") + "[features]" + eol + CODEX_FEATURE + eol;
+  }
+  if (next === cur) return;
+  fs.writeFileSync(file, next, { mode: 0o600 }); // mode applies to a new file only
+  step(`${on ? "added" : "removed"} omit_skill_descriptions = false in ${file}`);
+}
+
 // ---- auto-sync on git pull/checkout (real home only, so test runs never touch the repo config)
 function gitHooks(on) {
   if (TEST) return;
@@ -285,7 +309,7 @@ const linkedWorktree = () => {
 };
 function sync() {
   if (linkedWorktree()) { log("linked worktree: global state left untouched"); return false; }
-  if (TEST) log(`TEST MODE: home = ${HOME}`); syncSkills(); syncRules(); setHooks(true); rootCauseHook(true); gitHooks(true); reportUnused();
+  if (TEST) log(`TEST MODE: home = ${HOME}`); syncSkills(); syncRules(); setHooks(true); codexSkillDescriptions(true); rootCauseHook(true); gitHooks(true); reportUnused();
 }
 
 const commands = {
@@ -346,7 +370,7 @@ const commands = {
   unused() { console.log(unusedSkills().join("\n") || "(none)"); },
   uninstall() {
     if (linkedWorktree()) { log("linked worktree: global state left untouched"); return false; }
-    removeSkills(); removeRules(); setHooks(false); rootCauseHook(false); gitHooks(false);
+    removeSkills(); removeRules(); setHooks(false); codexSkillDescriptions(false); rootCauseHook(false); gitHooks(false);
     log(`Harness removed from this machine. You can delete ${HARNESS} now.`);
   },
 };

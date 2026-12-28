@@ -131,6 +131,31 @@ test("sync still links Codex skills and writes Codex rules; unused adapter stub 
   assert.ok(fs.existsSync(path.join(home, ".codex", "AGENTS.md")));
 });
 
+test("sync turns Codex skill descriptions on, keeps the user's config, and uninstall removes only our line", (t) => {
+  const home = tmp(t), file = path.join(home, ".codex", "config.toml");
+  const ours = "omit_skill_descriptions = false # Hector-Harness";
+  run("sync", "--home", home);
+  assert.equal(fs.existsSync(path.join(home, ".codex")), false);
+  fs.mkdirSync(path.join(home, ".codex"));
+  const after = (before) => { fs.writeFileSync(file, before); run("sync", "--home", home); return fs.readFileSync(file, "utf8"); };
+
+  run("sync", "--home", home);
+  assert.equal(fs.readFileSync(file, "utf8"), `[features]\n${ours}\n`);
+  assert.equal(after("[tui]\na = 1"), `[tui]\na = 1\n\n[features]\n${ours}\n`);
+  const before = "[features]\r\nother = true\r\n\r\n[tui]\r\na = 1\r\n";
+  const synced = after(before);
+  assert.equal(synced, before.replace("[features]\r\n", `[features]\r\n${ours}\r\n`));
+  assert.equal(after(synced), synced);
+  run("uninstall", "--home", home);
+  assert.equal(fs.readFileSync(file, "utf8"), before);
+
+  for (const own of ["[features]\nomit_skill_descriptions = true\n", "[features]\nomit_skill_descriptions = false\n", "features = { other = true }\n", "features.other = true\n"]) {
+    assert.equal(after(own), own);
+    run("uninstall", "--home", home);
+    assert.equal(fs.readFileSync(file, "utf8"), own);
+  }
+});
+
 test("Codex gets the routing and git-guard hooks only, beside the user's own hooks", (t) => {
   const home = tmp(t), file = path.join(home, ".codex", "hooks.json");
   run("sync", "--home", home);
