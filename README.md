@@ -21,6 +21,10 @@ node Hector-Harness/harness.mjs
 git config --global --remove-section hook.hector-root-cause
 ```
 
+## Codex에 스킬 설명 보내기
+
+Codex는 기본으로 스킬 이름만 모델에 보내서, 맞는 스킬이 자동으로 켜지지 않을 때가 있다. `node harness.mjs`가 `~/.codex/config.toml`의 `[features]`에 `omit_skill_descriptions = false`를 넣어 설명도 보내게 한다. 이미 이 값을 직접 정해 두었으면 그대로 둔다.
+
 ## 실수로 작업을 지우는 git 명령 막기
 
 Claude Code와 Codex가 셸 명령을 실행하기 전에 `git` 명령을 하나씩 본다. 실수로 작업을 지우는 형태만 막고, 나머지는 그대로 둔다.
@@ -47,7 +51,7 @@ Claude Code와 Codex가 셸 명령을 실행하기 전에 `git` 명령을 하나
 node Hector-Harness/harness.mjs uninstall
 ```
 
-링크와 하네스 훅만 지운다. 그다음 레포 폴더를 지우면 된다.
+링크, 하네스 훅, 하네스가 넣은 Codex 설정 줄만 지운다. 그다음 레포 폴더를 지우면 된다.
 
 ## 쓰는 법
 
