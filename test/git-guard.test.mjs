@@ -20,6 +20,7 @@ const allow = (command, tool) => {
   const result = call(event(command, tool));
   assert.equal(result.status, 0, result.err);
   assert.equal(result.out, "", command);
+  assert.equal(result.err, "", command); // a command that was never parsed is allowed too, with a stderr line
 };
 const refused = (command, tool) => {
   const result = call(event(command, tool));
@@ -175,6 +176,34 @@ test("a heredoc body is dropped and the command after it still counts", () => {
   allow('cat > notes.md <<"EOF"\ngit push -uf\nEOF\ngit status');
   refused("cat <<EOF > notes.md\ntext\nEOF\ngit reset --hard");
   refused("cat <<'EOF'\ntext\nEOF\ngit clean -fd");
+});
+
+test("bash quotes end where bash ends them, so the command after them still counts", () => {
+  for (const command of [
+    String.raw`echo "a\"b"; git reset --hard`,
+    String.raw`echo "a\"b\"c"; git reset --hard`,
+    String.raw`echo "\\"; git reset --hard`,
+    String.raw`echo "\$(foo"; git reset --hard`,
+    String.raw`echo $'can\'t'; git reset --hard`,
+    "git reset $'--hard'",
+    'git reset "--ha\\\nrd"',
+    String.raw`echo "$(printf '%s' \))"; git reset --hard`,
+    'echo "$((1 << 8))"; git reset --hard',
+    'echo "$(cat <<\\EOF\nok\nEOF\n)"; git reset --hard',
+    'echo "$(printf %s ${name#(})"; git reset --hard',
+    'echo "$(wc -c <<< text)"; git reset --hard',
+    'echo "$(printf \'%s\' "a" # ) "\n)"; git reset --hard',
+    'echo "$(echo a\\ #)"; git reset --hard',
+    'echo "$(cat <<\'EOF\'\n) " #\nEOF\n)"; git reset --hard',
+  ]) refused(command);
+  for (const command of [
+    String.raw`git commit -m "size 5\" screen"`,
+    'git commit -m "$(cat <<\'EOF\'\n5" screen\nEOF\n)"',
+    'git commit -m "$(cat <<\'EOF\'\ndon\'t; git reset --hard\nEOF\n)"',
+    `git checkout "$(awk -F'"' '/^branch[ ]*=/ {print $2}' config)"`,
+    "git clean -f $'-n'",
+  ]) allow(command);
+  refused(String.raw`git -C "C:\a\" reset --hard`, "PowerShell"); // no escape there
 });
 
 test("the guard reads PowerShell commands too and ignores other tools", () => {
