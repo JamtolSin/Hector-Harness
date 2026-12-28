@@ -1,7 +1,5 @@
-import { execFile } from 'node:child_process'
 import { tmpdir } from 'node:os'
-import { promisify } from 'node:util'
-import { ask, unknown } from './vibe-limit.mjs'
+import { ask, start, TIMEOUT, unknown } from './vibe-limit.mjs'
 
 // Who works while Vibe is paused, by base 1..4.
 const agents = [
@@ -16,16 +14,24 @@ async function codexUsed(program, cwd) {
     ['account/rateLimits/read', () => null],
   ])
   if (answer?.ordinaryUsageAllowed === false) return [100]
-  return [answer?.rateLimits?.primary, answer?.rateLimits?.secondary].filter(Boolean).map((window) => window.usedPercent)
+  return [answer?.rateLimits?.primary, answer?.rateLimits?.secondary].filter((window) => window != null).map((window) => window.usedPercent)
 }
 
-// Claude Code has only text for people here. Other wording must read as unknown, never as free.
+// Claude Code has only text for people here. Other or double wording must read as unknown, never as free.
 async function claudeUsed(program, cwd) {
-  const run = promisify(execFile)(program, ['-p', '/usage', '--output-format', 'json', '--no-session-persistence'], { cwd, timeout: 20e3, killSignal: 'SIGKILL' })
-  run.child.stdin.end() // otherwise it waits for piped text
-  const { stdout } = await run
-  const text = JSON.parse(stdout).result
-  return [/^Current session: (\d+)% used/m, /^Current week \(all models\): (\d+)% used/m].map((line) => Number(text.match(line)?.[1] ?? NaN))
+  const { child, kill } = start(program, ['-p', '/usage', '--output-format', 'json', '--no-session-persistence'], cwd)
+  const timer = setTimeout(kill, TIMEOUT)
+  child.stdin.end() // otherwise it waits for piped text
+  let out = ''
+  child.stdout.setEncoding('utf8').on('data', (chunk) => { out += chunk })
+  const code = await new Promise((resolve, reject) => child.on('error', reject).on('close', resolve)).finally(() => clearTimeout(timer))
+  if (code !== 0) throw new Error(`claude ended with ${code ?? 'no answer in time'}`)
+  const { is_error: failed, result } = JSON.parse(out)
+  if (failed) throw new Error('claude reported an error')
+  return [/^Current session: (\d+)% used/gm, /^Current week \(all models\): (\d+)% used/gm].map((line) => {
+    const found = [...result.matchAll(line)]
+    return found.length === 1 ? Number(found[0][1]) : NaN
+  })
 }
 
 // The delegate_task target of the agent with the most room in its fullest window, or null when none has room.
@@ -36,7 +42,7 @@ export async function fallback(base) {
     if (!program) return 0
     try {
       const windows = await used(program, tmpdir())
-      if (!windows.length || !windows.every(Number.isFinite)) throw new Error('no percentages in the answer')
+      if (!windows.length || !windows.every((used) => Number.isFinite(used) && used >= 0)) throw new Error('no percentages in the answer')
       return 100 - Math.max(...windows)
     } catch (error) {
       unknown(providerInstanceId, error)

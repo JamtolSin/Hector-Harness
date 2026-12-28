@@ -46,7 +46,7 @@ function setup(t) {
   // spawnSync('vibe') finds this one first.
   writeFileSync(at('vibe'), `#!/bin/sh\nexec "${worker}"\n`)
   chmodSync(at('vibe'), 0o755)
-  const env = { ...process.env, HECTOR_ROUTER_DIR: dir, HECTOR_VIBE_ACP: acp, PATH: dir } // nothing else, so a stub that cannot start never leads to the real worker
+  const env = { ...process.env, HECTOR_ROUTER_DIR: dir, HECTOR_VIBE_ACP: acp, HECTOR_CODEX: '', HECTOR_CLAUDE: '', PATH: dir } // nothing else, so a stub that cannot start never leads to the real worker
   const account = (value, more) => writeFileSync(at('account'), JSON.stringify({ budget: value, ...more }))
   const start = (args, extra) => spawnSync(process.execPath, ['--import', fast, route, ...args], { encoding: 'utf8', env: { ...env, ...extra } })
   const read = ({ next, reason, window, until }) => ({ next, reason, window, until })

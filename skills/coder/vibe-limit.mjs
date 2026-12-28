@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { createInterface } from 'node:readline'
 
-const TIMEOUT = 20e3
+export const TIMEOUT = 20e3
 const GRACE = 5e3
 // The router's own tests set HECTOR_ROUTER_DIR and must never ask the real account, so there a stub has to be named.
 const command = process.env.HECTOR_VIBE_ACP || (process.env.HECTOR_ROUTER_DIR ? null : 'vibe-acp')
@@ -10,12 +10,23 @@ const command = process.env.HECTOR_VIBE_ACP || (process.env.HECTOR_ROUTER_DIR ? 
 // One short line: the hook reads stderr into a buffer of limited size, and a full one would end its check.
 export const unknown = (agent, error) => console.error(`${agent} usage unknown (${String(error.message).replace(/\s+/g, ' ').slice(0, 200)}).`)
 
+// The program gets its own process group, so `kill` also ends what it started.
+export function start(program, args, cwd) {
+  const group = process.platform !== 'win32'
+  const child = spawn(program, args, { cwd, stdio: ['pipe', 'pipe', 'ignore'], detached: group })
+  child.stdin.on('error', () => {}) // the program is gone; `close` reports it
+  const kill = () => {
+    try { group ? process.kill(-child.pid, 'SIGKILL') : child.kill() } catch { /* already gone */ }
+    child.stdout.destroy() // `close` waits for everyone who holds the pipe
+  }
+  return { child, kill }
+}
+
 // Sends the JSON-RPC calls one after another and settles with the last result once the program is gone.
 // A call is [method, params(previous result)].
 export function ask(program, args, cwd, calls) {
   return new Promise((resolve, reject) => {
-    const child = spawn(program, args, { cwd, stdio: ['pipe', 'pipe', 'ignore'] })
-    const kill = () => { child.kill('SIGKILL'); child.stdout.destroy() } // a grandchild may hold the pipe, and `close` waits for it
+    const { child, kill } = start(program, args, cwd)
     let settle = () => reject(new Error(`${program} closed without an answer`))
     let timer = setTimeout(() => { settle = () => reject(new Error('no answer in time')); kill() }, TIMEOUT)
     let answered = false
@@ -33,7 +44,6 @@ export function ask(program, args, cwd, calls) {
     }
     child.on('error', (error) => { clearTimeout(timer); reject(error) })
     child.on('close', () => { clearTimeout(timer); settle() })
-    child.stdin.on('error', () => {}) // the program is gone; `close` reports it
     createInterface({ input: child.stdout }).on('line', (line) => {
       if (answered) return
       let message
