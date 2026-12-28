@@ -29,10 +29,9 @@ async function claudeUsed(program, cwd) {
   if (code !== 0) throw new Error(`claude ended with ${code ?? 'no answer in time'}`)
   const { is_error: failed, result } = JSON.parse(out)
   if (failed) throw new Error('claude reported an error')
-  return ['Current session', 'Current week (all models)'].map((label) => {
-    const parts = result.split(label)
-    return Number(parts.length === 2 ? parts[1].match(/^: (\d+)% used/)?.[1] ?? NaN : NaN)
-  })
+  // Each label once in the whole text, and that one at the start of a line.
+  return [['Current session', /^Current session: (\d+)% used/m], ['Current week (all models)', /^Current week \(all models\): (\d+)% used/m]]
+    .map(([label, line]) => Number(result.split(label).length === 2 ? result.match(line)?.[1] ?? NaN : NaN))
 }
 
 // The delegate_task target of the agent with the most room in its fullest window, or null when none has room.
