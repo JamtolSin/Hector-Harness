@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { vibeLimit } from './vibe-limit.mjs'
+import { fallback } from './fallback.mjs'
 
 // Cheapest first. The order is the routing order, adjustable independently of the recorded aliases.
 const models = ['mistral-5-0-nano', 'mistral-5-0-flash', 'deepseek-v4-1-flash-1017', 'zai-glm-5-3']
@@ -145,10 +146,12 @@ function choose() {
 }
 // Only before a dispatch: `record` and `drop` need no answer from Vibe.
 const limit = action === 'pick' || action === 'run' ? await vibeLimit() : null
+// `run` starts Vibe itself, so only a `pick` can name a worker of another agent.
+const target = limit && action === 'pick' ? await fallback(Number(entry.base)) : null
 const { samples, next: chosen } = choose() // after the wait, so it sees what other sessions recorded meanwhile
-const next = limit ? 'orchestrator' : chosen
+const next = limit ? target?.model ?? 'orchestrator' : chosen
 const thinking = Number(entry.base) >= 3 ? 'high' : 'low'
-console.log(JSON.stringify({ kind: entry.kind, base: Number(entry.base), samples, next, thinking, ...(limit && { reason: 'vibe-limit', ...limit }) }))
+console.log(JSON.stringify({ kind: entry.kind, base: Number(entry.base), samples, next, thinking, ...(limit && { reason: 'vibe-limit', ...limit }), ...(target && { target }) }))
 if (action === 'run') {
   if (next === 'orchestrator') process.exit(2)
   context = { thinking, userModel: false, startedAt: new Date().toISOString() }
