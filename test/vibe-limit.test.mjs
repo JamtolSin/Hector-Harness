@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const route = fileURLToPath(new URL('../skills/coder/route.mjs', import.meta.url))
@@ -37,14 +37,16 @@ function setup(t) {
       const { id, method, params } = JSON.parse(line)
       console.log(JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: {} }))
       const result = method === 'initialize' ? params.protocolVersion === 1 && {} : method === 'session/new' ? { sessionId: 's1' }
-        : method === '_account/read' && params.sessionId === 's1' && mode !== 'refused' && { status: 'ready', budget }
-      setTimeout(() => console.log(JSON.stringify({ jsonrpc: '2.0', id, ...(result ? { result } : { error: { code: -1, message: 'refused' } }) })), method === '_account/read' ? wait : 0)
+        : method === '_account/read' && params.sessionId === 's1' && !['refused', 'long'].includes(mode) && { status: 'ready', budget }
+      setTimeout(() => console.log(JSON.stringify({ jsonrpc: '2.0', id, ...(result ? { result } : { error: { code: -1, message: mode === 'long' ? 'long '.repeat(3e5) : 'refused' } }) })), method === '_account/read' ? wait : 0)
+      // A second answer to the same call must not replace the first.
+      if (mode === 'twice' && method === '_account/read') setTimeout(() => console.log(JSON.stringify({ id, result: { budget: { usagePercentage: 0 } } })), 5)
     })`)
   const worker = stub('worker', `fs.appendFileSync(at('worked'), 'x')`)
   // spawnSync('vibe') finds this one first.
   writeFileSync(at('vibe'), `#!/bin/sh\nexec "${worker}"\n`)
   chmodSync(at('vibe'), 0o755)
-  const env = { ...process.env, HECTOR_ROUTER_DIR: dir, HECTOR_VIBE_ACP: acp, PATH: dir + delimiter + process.env.PATH }
+  const env = { ...process.env, HECTOR_ROUTER_DIR: dir, HECTOR_VIBE_ACP: acp, PATH: dir } // nothing else, so a stub that cannot start never leads to the real worker
   const account = (value, more) => writeFileSync(at('account'), JSON.stringify({ budget: value, ...more }))
   const start = (args, extra) => spawnSync(process.execPath, ['--import', fast, route, ...args], { encoding: 'utf8', env: { ...env, ...extra } })
   const read = ({ next, reason, window, until }) => ({ next, reason, window, until })
@@ -80,6 +82,8 @@ test('a full window pauses every Vibe model, unless more use is billed', options
     assert.deepEqual(pick(), expected, JSON.stringify(value))
   }
   account(budget(33, 100))
+  account(budget(33, 100), { mode: 'twice' })
+  assert.deepEqual(pick(), paused('week', WEEK))
   for (const args of [['bugfix', '1'], ['refactor', '2'], ['test', '3'], ['docs', '4'], ['feature', '2', 'not', 'mistral-5-0-flash']])
     assert.deepEqual(pick(...args), paused('week', WEEK), args.join(' '))
 })
@@ -92,11 +96,14 @@ test('every pick asks again, and unknown usage keeps the routing going with a wa
   assert.deepEqual(pick(), open)
   account(budget(33, 100))
   assert.deepEqual(pick(), paused('week', WEEK))
-  for (const [value, mode] of [[null, 'closed'], [null, 'refused'], [null], [{}], [budget(100, 0, { windows: 3 })]]) {
+  for (const [value, mode] of [[null, 'closed'], [null, 'refused'], [null], [{}], [budget(100, 0, { windows: 3 })], [budget(100, 0, { windows: 'garbage' })],
+    [budget(33, 0, { windows: [{ name: 'week' }] })], [budget(33, 0, { windows: [{ usagePercentage: 100, resetsAt: WEEK }] })],
+    [budget(100, 0, { paygEnabled: 'false' })], [null, 'long']]) {
     account(value, { mode })
     const result = start(['pick', 'feature', '2'])
     assert.equal(JSON.parse(result.stdout).next, open.next)
     assert.match(result.stderr, /^Vibe usage unknown \(.+\)\.\n$/, JSON.stringify([value, mode]))
+    assert.ok(result.stderr.length < 300)
   }
   const began = Date.now()
   assert.match(start(['pick', 'feature', '2'], { HECTOR_VIBE_ACP: '/no/such/vibe-acp' }).stderr, /ENOENT/)
@@ -131,10 +138,11 @@ test('a pause starts no worker, passes the hook only for a named model, and is n
   const named = delegate('Route: feature 2 user-model') // a model the user named stays the user's choice
   assert.deepEqual([named.status, named.stdout, named.stderr], [0, '', ''])
   assert.equal(existsSync(at('routing.jsonl')), false)
-  account(null, { mode: 'closed' })
-  const unknown = delegate('Route: feature 2')
-  assert.equal(unknown.stdout, '')
-  assert.match(unknown.stderr, /^Vibe usage unknown/)
+  account(null, { mode: 'long' }) // an unknown usage must not end the check of the model
+  const right = delegate('Route: feature 2')
+  assert.equal(right.stdout, '')
+  assert.match(right.stderr, /^Vibe usage unknown/)
+  assert.match(delegate('Route: feature 4').stdout, /The router picks zai-glm-5-3/)
 
   // Recording and dropping never ask Vibe.
   const before = count('asked')
@@ -163,7 +171,7 @@ test('a result recorded while Vibe answers still counts', options, async t => {
   let out = ''
   slow.stdout.on('data', (chunk) => { out += chunk })
   const closed = new Promise((resolve) => slow.on('close', resolve))
-  while (!count('asked')) await new Promise((resolve) => setTimeout(resolve, 10))
+  while (!count('asked') && slow.exitCode === null) await new Promise((resolve) => setTimeout(resolve, 10))
   assert.equal(start(['record', 'feature', '2', 'mistral-5-0-flash', 'failed']).status, 0)
   await closed
   assert.equal(JSON.parse(out).next, 'deepseek-v4-1-flash-1017')
