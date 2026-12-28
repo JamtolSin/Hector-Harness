@@ -1,7 +1,7 @@
 # 라우팅 비용/재작업 리포트
 
 `skills/coder/route.mjs report`가 `~/.hector-harness/routing.jsonl`을 읽어 kind/base/model별 조언용 요약을 출력한다.
-`pick`의 점수나 모델 선택은 이 리포트를 쓰지 않는다. 값을 자동으로 적용하지도 않고, 단가를 추정하지도 않는다.
+`pick`의 모델 선택은 이 리포트를 쓰지 않는다. 리포트는 전체 기록을 세고, `pick`은 모델마다 30일 안의 마지막 5건만 본다(규칙은 [coder 스킬](../skills/coder/SKILL.md)의 Vibe worker selection 5번). 값을 자동으로 적용하지도 않고, 단가를 추정하지도 않는다.
 
 ## 사용법
 
@@ -57,7 +57,7 @@ node skills/coder/route.mjs record ab12cd34 1 --cost-usd 1.25
 
 ## 원장에 남는 위임 정보
 
-`pick`과 리포트는 이 값을 쓰지 않는다. 모르는 값은 필드를 뺀다.
+`pick`은 이 중 `at`만 쓴다. `at`이 없는 예전 줄은 2026-12-27로 보고, 라우터가 쓰는 형식(`2026-12-27T00:00:00.000Z`)이 아니거나 미래인 날짜의 줄은 선택에서 뺀다. 리포트는 이 값을 쓰지 않는다. 모르는 값은 필드를 뺀다.
 
 | 필드 | 뜻 | 남는 줄 |
 |---|---|---|
@@ -74,7 +74,7 @@ node skills/coder/route.mjs record ab12cd34 1 --cost-usd 1.25
 위임 정보가 없는 예전 줄도 그대로 읽히고 고치지 않는다.
 
 `costUsd`가 없는 예전 줄은 그대로 읽힌다. 그 줄은 `costSamples`에 들어가지 않을 뿐, 샘플 수와 실패·재작업 계산에는 참여한다.
-`record`의 출력 JSON과 `pick`의 결정은 이번 변경 전과 같다.
+`pick`과 `record`가 출력하는 `samples`는 선택에 쓴 샘플 수다(모델마다 최대 5건). 리포트의 `samples`와 다를 수 있다.
 
 ## 깨진 줄
 

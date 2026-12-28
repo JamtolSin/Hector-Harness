@@ -111,7 +111,7 @@ test('a row carries its delegation context, leaves unknown values out and never 
 
   const picked = router(dir, 'pick', 'feature', '3').stdout.toString()
   assert.equal(last.stdout.toString(), picked)
-  writeFileSync(join(dir, 'routing.jsonl'), written.map(({ kind, base, model, result }) => JSON.stringify({ kind, base, model, result }) + '\n').join(''))
+  writeFileSync(join(dir, 'routing.jsonl'), written.map(({ kind, base, model, result, at }) => JSON.stringify({ kind, base, model, result, at }) + '\n').join(''))
   assert.equal(router(dir, 'pick', 'feature', '3').stdout.toString(), picked)
 })
 

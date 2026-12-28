@@ -110,7 +110,7 @@ test('the ledger is read again at the write, because another process may have ch
   const script = fileURLToPath(new URL('../skills/coder/route.mjs', import.meta.url))
   const ledger = join(dir, 'routing.jsonl')
   const waiting = join(dir, 'pending', 'ab12cd34.json')
-  const good = JSON.stringify({ kind: 'test', base: '2', model: 'mistral-5-0-flash', result: '0' })
+  const good = JSON.stringify({ kind: 'test', base: '2', model: 'mistral-5-0-flash', result: '0', at: new Date().toISOString() })
   // Another process appends CHANGE while the worker runs, or while `record` reads its pending file.
   const stub = `
     import cp from 'node:child_process'
@@ -163,7 +163,7 @@ test('a blank line holds no sample and is ignored, with either line ending', t =
   const dir = mkdtempSync(join(tmpdir(), 'hector-blank-'))
   t.after(() => rmSync(dir, { recursive: true }))
   const script = fileURLToPath(new URL('../skills/coder/route.mjs', import.meta.url))
-  const good = JSON.stringify({ kind: 'test', base: '2', model: 'mistral-5-0-flash', result: '0' })
+  const good = JSON.stringify({ kind: 'test', base: '2', model: 'mistral-5-0-flash', result: '0', at: new Date().toISOString() })
   for (const end of ['\n', '\r\n']) {
     writeFileSync(join(dir, 'routing.jsonl'), good + end + end + good + end)
     const picked = spawnSync(process.execPath, [script, 'pick', 'test', '2'], { encoding: 'utf8', env: { ...process.env, HECTOR_ROUTER_DIR: dir } })
