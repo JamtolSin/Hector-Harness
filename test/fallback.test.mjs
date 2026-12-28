@@ -33,7 +33,7 @@ function setup(t) {
     rpc('codex', { initialize: {}, ...(codexAnswer && { 'account/rateLimits/read': codexAnswer }) })
     stub('claude', claudeText === undefined ? 'process.exit(1)' : `console.log(JSON.stringify({ result: ${JSON.stringify(claudeText)} }))`)
   }
-  const env = { ...process.env, HECTOR_ROUTER_DIR: dir, HECTOR_VIBE_ACP: join(dir, 'acp.cjs'), HECTOR_CODEX: join(dir, 'codex.cjs'), HECTOR_CLAUDE: join(dir, 'claude.cjs'), PATH: dir } // no real agent in reach
+  const env = { ...process.env, HECTOR_ROUTER_DIR: dir, HECTOR_VIBE_ACP: join(dir, 'acp.cjs'), HECTOR_CODEX: join(dir, 'codex.cjs'), HECTOR_CLAUDE: join(dir, 'claude.cjs'), PATH: '/nonexistent' } // no real agent in reach
   const start = (...args) => spawnSync(process.execPath, ['--import', fast, route, ...args], { encoding: 'utf8', env })
   const pick = (base = 1) => {
     const result = start('pick', 'feature', String(base))
