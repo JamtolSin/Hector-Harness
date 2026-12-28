@@ -4,7 +4,8 @@
 // switch -C, worktree add -B) stays allowed, because the reflog keeps the old commit. Only a direct
 // `git ...` command is read: aliases, scripts, `sh -c`, variables, a command behind sudo and command
 // substitution inside quotes are not seen, and a command it cannot parse is allowed after one stderr
-// line. Arguments never reach the message. See README.md.
+// line. Quotes nested in a double-quoted `$(...)` or backticks are paired in order, not by nesting, so an
+// odd one, or a mix of `\"` and `"`, is misread there. Arguments never reach the message. See README.md.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,8 +21,26 @@ const deny = (reason) => process.stdout.write(JSON.stringify({
 }) + "\n");
 const allow = () => {};
 
+// Bash "..." or $'...' from just past the opening quote: its value and the index past the closing one.
+// $'...' keeps its escapes as written; only `\'` matters here.
+function readEscaped(command, i, quote) {
+  let text = "";
+  for (; i < command.length; i++) {
+    const c = command[i], next = command[i + 1];
+    if (c === quote) return { text, end: i + 1 };
+    if (c === "\\" && (quote === "'" || ['"', "\\", "$", "`", "\n"].includes(next))) { // else a literal backslash
+      if (quote === "'") text += c;
+      if (quote === "'" || next !== "\n") text += next;
+      i += 1; continue;
+    }
+    text += c;
+  }
+  throw new Error("unterminated quote");
+}
+
 // One shell command into words per simple command, quote-aware, heredoc bodies dropped.
-function segments(command) {
+// PowerShell has no backslash escape and no `$'...'`: there a quote ends at the next same one.
+function segments(command, bash) {
   const out = [];
   let words = [], word = null, quoted = false;
   const endWord = () => { if (word !== null) words.push(word); word = null; quoted = false; };
@@ -29,6 +48,13 @@ function segments(command) {
   let i = 0;
   while (i < command.length) {
     const c = command[i];
+    if (bash && (c === '"' || (c === "$" && command[i + 1] === "'"))) {
+      const { text, end } = c === '"' ? readEscaped(command, i + 1, '"') : readEscaped(command, i + 2, "'");
+      word = (word ?? "") + text;
+      quoted = true;
+      i = end;
+      continue;
+    }
     if (c === "'" || c === '"') {
       const close = command.indexOf(c, i + 1);
       if (close < 0) throw new Error("unterminated quote");
@@ -266,8 +292,8 @@ function rmDestructive(args) {
 const DESTRUCTIVE = { reset: resetDestructive, clean: cleanDestructive, push: pushDestructive, checkout: checkoutDestructive, restore: restoreDestructive, switch: switchDestructive, stash: stashDestructive, branch: branchDestructive, worktree: worktreeDestructive, rm: rmDestructive };
 
 // the destructive git subcommand in this shell command, or null. Arguments never leave this function.
-function find(command) {
-  for (const segment of segments(command)) {
+function find(command, bash) {
+  for (const segment of segments(command, bash)) {
     const run = git(segment);
     if (run && (run.args[0] === "--help" || run.args[0] === "-h")) continue; // git only prints help, runs nothing
     const check = run && DESTRUCTIVE[run.name];
@@ -280,7 +306,7 @@ function run(input) {
   if (!SHELLS.includes(input.tool_name)) return allow();
   const command = input.tool_input?.command;
   if (typeof command !== "string" || !/\bgit\b/i.test(command)) return allow();
-  const found = find(command);
+  const found = find(command, input.tool_name === "Bash");
   if (!found) return allow();
   return deny(`git ${found} throws work away, so it was not run. When the user asked for exactly this, ask them to run it in a terminal themselves; do not find another form of the same command.`);
 }
