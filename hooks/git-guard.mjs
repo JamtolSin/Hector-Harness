@@ -4,8 +4,8 @@
 // switch -C, worktree add -B) stays allowed, because the reflog keeps the old commit. Only a direct
 // `git ...` command is read: aliases, scripts, `sh -c`, variables, a command behind sudo and command
 // substitution inside quotes are not seen, and a command it cannot parse is allowed after one stderr
-// line. Inside double quotes, backticks and `case` patterns in `$(...)` can still be misread when they
-// hold an odd quote or `)`. Arguments never reach the message. See README.md.
+// line. Quotes nested in a double-quoted `$(...)` or backticks are paired in order, not by nesting, so an
+// odd one there is misread. Arguments never reach the message. See README.md.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,62 +21,25 @@ const deny = (reason) => process.stdout.write(JSON.stringify({
 }) + "\n");
 const allow = () => {};
 
-// The three readers below start just past the opening characters and throw when the end never comes.
-// Bash "...": `text` is its value, with `$()` standing in for each command substitution.
-function readDouble(command, i) {
+// Bash "..." or $'...' from just past the opening quote: its value and the index past the closing one.
+// $'...' keeps its escapes as written; only `\'` matters here.
+function readEscaped(command, i, quote) {
   let text = "";
-  while (i < command.length) {
+  for (; i < command.length; i++) {
     const c = command[i], next = command[i + 1];
-    if (c === '"') return { text, end: i + 1 };
-    if (c === "\\" && ['"', "\\", "$", "`", "\n"].includes(next)) { // before anything else a backslash is literal
-      if (next !== "\n") text += next;
-      i += 2; continue;
+    if (c === quote) return { text, end: i + 1 };
+    if (c === "\\" && (quote === "'" || ['"', "\\", "$", "`", "\n"].includes(next))) { // else a literal backslash
+      if (quote === "'") text += c;
+      if (quote === "'" || next !== "\n") text += next;
+      i += 1; continue;
     }
-    if (c === "$" && next === "(") { i = skipExpansion(command, i + 2); text += "$()"; continue; }
     text += c;
-    i += 1;
   }
   throw new Error("unterminated quote");
 }
-// Bash $'...': escapes are kept as written, only `\'` matters here
-function readAnsi(command, i) {
-  const start = i;
-  while (i < command.length && command[i] !== "'") i += command[i] === "\\" ? 2 : 1;
-  if (i >= command.length) throw new Error("unterminated quote");
-  return { text: command.slice(start, i), end: i + 1 };
-}
-// Bash `$(...)`, `$((...))` or, with brace, `${...}`: the index just past it. What it runs is not checked.
-function skipExpansion(command, i, brace = false) {
-  const commands = !brace && command[i] !== "("; // in arithmetic `<<` is a shift and `#` no comment
-  let depth = 1, wordAt = i;
-  while (i < command.length) {
-    const c = command[i], next = command[i + 1];
-    if (c === "\\") { i += 2; continue; }
-    if (c === '"') { i = readDouble(command, i + 1).end; continue; }
-    if (c === "'") {
-      const close = command.indexOf("'", i + 1);
-      if (close < 0) break;
-      i = close + 1; continue;
-    }
-    if (c === "$" && next === "'") { i = readAnsi(command, i + 2).end; continue; }
-    if (c === "$" && (next === "(" || next === "{")) { i = skipExpansion(command, i + 2, next === "{"); continue; }
-    if (commands && c === "#" && i === wordAt) {
-      const nl = command.indexOf("\n", i);
-      if (nl < 0) break;
-      i = nl; continue;
-    }
-    if (commands && command.startsWith("<<<", i)) { i += 3; continue; }
-    if (commands && c === "<" && next === "<") { wordAt = i = skipHeredoc(command, i + 2); continue; }
-    if (!brace && c === "(") depth += 1;
-    if (c === (brace ? "}" : ")") && --depth === 0) return i + 1;
-    i += 1;
-    if (/[\s;&|()<>]/.test(c)) wordAt = i;
-  }
-  throw new Error("unterminated expansion");
-}
 
 // One shell command into words per simple command, quote-aware, heredoc bodies dropped.
-// PowerShell has no backslash escape, `$'...'` or heredoc in `$(...)`: there a quote ends at the next same one.
+// PowerShell has no backslash escape and no `$'...'`: there a quote ends at the next same one.
 function segments(command, bash) {
   const out = [];
   let words = [], word = null, quoted = false;
@@ -86,7 +49,7 @@ function segments(command, bash) {
   while (i < command.length) {
     const c = command[i];
     if (bash && (c === '"' || (c === "$" && command[i + 1] === "'"))) {
-      const { text, end } = c === '"' ? readDouble(command, i + 1) : readAnsi(command, i + 2);
+      const { text, end } = c === '"' ? readEscaped(command, i + 1, '"') : readEscaped(command, i + 2, "'");
       word = (word ?? "") + text;
       quoted = true;
       i = end;
@@ -142,7 +105,6 @@ function skipHeredoc(command, from) {
     i = close + 1;
   } else {
     while (i < command.length && !/[\s;&|()<>"']/.test(command[i])) delimiter += command[i++];
-    delimiter = delimiter.replaceAll("\\", ""); // <<\EOF ends at EOF
   }
   if (!delimiter) throw new Error("heredoc without a delimiter");
   let line = command.indexOf("\n", i);

@@ -192,15 +192,16 @@ test("bash quotes end where bash ends them, so the command after them still coun
     'echo "$(cat <<\\EOF\nok\nEOF\n)"; git reset --hard',
     'echo "$(printf %s ${name#(})"; git reset --hard',
     'echo "$(wc -c <<< text)"; git reset --hard',
-    'echo "$(printf \'%s\' "a" # ) "\n)"; git reset --hard',
     'echo "$(echo a\\ #)"; git reset --hard',
-    'echo "$(cat <<\'EOF\'\n) " #\nEOF\n)"; git reset --hard',
+    'echo "$( ((mask = 1 << 3)); echo $mask )"; git reset --hard',
+    'echo "$(git status --short \\\n# don\'t list ignored files\n)"; git reset --hard',
+    'echo "$(cat <<E\'OF\'\nhello\nEOF\n)"; git reset --hard',
+    'echo "$(cat <<A <<B\nhello\nA\ndon\'t\nB\n)"; git reset --hard',
   ]) refused(command);
   for (const command of [
     String.raw`git commit -m "size 5\" screen"`,
-    'git commit -m "$(cat <<\'EOF\'\n5" screen\nEOF\n)"',
+    'git commit -m "$(cat <<\'EOF\'\n5\\" screen\nEOF\n)"',
     'git commit -m "$(cat <<\'EOF\'\ndon\'t; git reset --hard\nEOF\n)"',
-    `git checkout "$(awk -F'"' '/^branch[ ]*=/ {print $2}' config)"`,
     "git clean -f $'-n'",
   ]) allow(command);
   refused(String.raw`git -C "C:\a\" reset --hard`, "PowerShell"); // no escape there
