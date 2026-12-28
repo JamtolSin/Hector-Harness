@@ -14,8 +14,15 @@ const PAST = '2020-01-01T00:00:00.000Z'
 const budget = (month, week, more) => ({ usagePercentage: month, resetAt: MONTH, paygEnabled: false, windows: [{ name: 'week', usagePercentage: week, resetsAt: WEEK }], ...more })
 const paused = (window, until) => ({ next: 'orchestrator', reason: 'vibe-limit', window, until })
 const open = { next: 'mistral-5-0-flash', reason: undefined, window: undefined, until: undefined }
-// Timers run 20 times faster, so the 20 s timeout takes 1 s here.
-const fast = 'data:text/javascript,' + encodeURIComponent('const real = setTimeout; globalThis.setTimeout = (run, ms) => real(run, ms / 20)')
+// Timers run 20 times faster, so the 20 s timeout takes 1 s here. The worker is the stub whatever PATH holds.
+const preload = 'data:text/javascript,' + encodeURIComponent(`
+  import cp from 'node:child_process'
+  import { syncBuiltinESMExports } from 'node:module'
+  const { setTimeout: later } = globalThis
+  globalThis.setTimeout = (run, ms) => later(run, ms / 20)
+  const { spawnSync } = cp
+  cp.spawnSync = (program, ...rest) => spawnSync(program === 'vibe' ? process.env.WORKER : program, ...rest)
+  syncBuiltinESMExports()`)
 
 // `vibe-acp` speaks the three calls of the real one. `vibe`, the worker, only counts, so no test can start a real one.
 function setup(t) {
@@ -43,12 +50,9 @@ function setup(t) {
       if (mode === 'twice' && method === '_account/read') setTimeout(() => console.log(JSON.stringify({ id, result: { budget: { usagePercentage: 0 } } })), 5)
     })`)
   const worker = stub('worker', `fs.appendFileSync(at('worked'), 'x')`)
-  // spawnSync('vibe') finds this one first.
-  writeFileSync(at('vibe'), `#!/bin/sh\nexec "${worker}"\n`)
-  chmodSync(at('vibe'), 0o755)
-  const env = { ...process.env, HECTOR_ROUTER_DIR: dir, HECTOR_VIBE_ACP: acp, PATH: dir } // nothing else, so a stub that cannot start never leads to the real worker
+  const env = { ...process.env, HECTOR_ROUTER_DIR: dir, HECTOR_VIBE_ACP: acp, WORKER: worker, PATH: '/nonexistent' }
   const account = (value, more) => writeFileSync(at('account'), JSON.stringify({ budget: value, ...more }))
-  const start = (args, extra) => spawnSync(process.execPath, ['--import', fast, route, ...args], { encoding: 'utf8', env: { ...env, ...extra } })
+  const start = (args, extra) => spawnSync(process.execPath, ['--import', preload, route, ...args], { encoding: 'utf8', env: { ...env, ...extra } })
   const read = ({ next, reason, window, until }) => ({ next, reason, window, until })
   const pick = (...args) => {
     const result = start(['pick', ...(args.length ? args : ['feature', '2'])])
@@ -96,7 +100,7 @@ test('every pick asks again, and unknown usage keeps the routing going with a wa
   assert.deepEqual(pick(), open)
   account(budget(33, 100))
   assert.deepEqual(pick(), paused('week', WEEK))
-  for (const [value, mode] of [[null, 'closed'], [null, 'refused'], [null], [{}], [budget(100, 0, { windows: 3 })], [budget(100, 0, { windows: 'garbage' })],
+  for (const [value, mode] of [[null, 'closed'], [null, 'refused'], [null], [{}], [budget(100, 0, { windows: 3 })], [budget(100, 0, { windows: 'garbage' })], [budget(30, 0, { windows: { name: 'week', usagePercentage: 100 } })],
     [budget(33, 0, { windows: [{ name: 'week' }] })], [budget(33, 0, { windows: [{ usagePercentage: 100, resetsAt: WEEK }] })],
     [budget(100, 0, { paygEnabled: 'false' })], [null, 'long']]) {
     account(value, { mode })
@@ -171,7 +175,9 @@ test('a result recorded while Vibe answers still counts', options, async t => {
   let out = ''
   slow.stdout.on('data', (chunk) => { out += chunk })
   const closed = new Promise((resolve) => slow.on('close', resolve))
-  while (!count('asked') && slow.exitCode === null) await new Promise((resolve) => setTimeout(resolve, 10))
+  let over = false
+  closed.then(() => { over = true })
+  while (!count('asked') && !over) await new Promise((resolve) => setTimeout(resolve, 10))
   assert.equal(start(['record', 'feature', '2', 'mistral-5-0-flash', 'failed']).status, 0)
   await closed
   assert.equal(JSON.parse(out).next, 'deepseek-v4-1-flash-1017')
