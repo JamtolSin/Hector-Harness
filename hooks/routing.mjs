@@ -80,6 +80,7 @@ function preTool(data, plan) {
   if (!plan.kind) return deny((plan.text ? `Malformed Route line "${plan.text}". ` : "The task has no Route line. ") + FORMAT);
   if (plan.userModel) return allow();
   const pick = chosen(plan);
+  if (pick.reason === "vibe-limit") return deny(`Vibe is paused: its usage limit for the ${pick.window} is full${pick.until ? ` until ${pick.until}` : ""}, and all Vibe models share it. Do this work yourself.`);
   if (pick.next === "orchestrator") return deny(`The router has no worker left for ${plan.kind} ${plan.base}: do this work yourself, or name the model in the Route line (\`Route: ${plan.kind} ${plan.base} user-model\`).`);
   const { model, options } = target(data);
   if (model !== pick.next || !["high", pick.thinking].includes(options?.thinking))
