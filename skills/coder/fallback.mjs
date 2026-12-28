@@ -14,6 +14,7 @@ async function codexUsed(program, cwd) {
     ['account/rateLimits/read', () => null],
   ])
   if (answer?.ordinaryUsageAllowed === false) return [100]
+  if (answer?.ordinaryUsageAllowed !== true) throw new Error('codex does not say whether usage is allowed')
   return [answer?.rateLimits?.primary, answer?.rateLimits?.secondary].filter((window) => window != null).map((window) => window.usedPercent)
 }
 
@@ -28,9 +29,9 @@ async function claudeUsed(program, cwd) {
   if (code !== 0) throw new Error(`claude ended with ${code ?? 'no answer in time'}`)
   const { is_error: failed, result } = JSON.parse(out)
   if (failed) throw new Error('claude reported an error')
-  return [/^Current session: (\d+)% used/gm, /^Current week \(all models\): (\d+)% used/gm].map((line) => {
-    const found = [...result.matchAll(line)]
-    return found.length === 1 ? Number(found[0][1]) : NaN
+  return ['Current session', 'Current week (all models)'].map((label) => {
+    const lines = result.split('\n').filter((line) => line.startsWith(label))
+    return Number(lines.length === 1 ? lines[0].slice(label.length).match(/^: (\d+)% used/)?.[1] ?? NaN : NaN)
   })
 }
 

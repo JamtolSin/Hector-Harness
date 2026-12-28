@@ -19,6 +19,7 @@ export function start(program, args, cwd) {
     try { group ? process.kill(-child.pid, 'SIGKILL') : child.kill() } catch { /* already gone */ }
     child.stdout.destroy() // `close` waits for everyone who holds the pipe
   }
+  child.on('close', (code) => { if (code !== 0) kill() }) // a failed program may leave others behind
   return { child, kill }
 }
 

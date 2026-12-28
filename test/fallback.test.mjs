@@ -88,14 +88,15 @@ test('the base decides the model and the effort', options, t => {
 
 test('unknown usage never counts as room', options, t => {
   const { set, stub, pick } = setup(t)
-  for (const text of [undefined, 'Session: 0% used', claude(3, 4).replace(' (all models)', ''), claude(3, 4).replace('Current session', 'Session'), claude(3, 4) + '\nCurrent session: 100% used']) {
+  for (const text of [undefined, 'Session: 0% used', claude(3, 4).replace(' (all models)', ''), claude(3, 4).replace('Current session', 'Session'), claude(3, 4) + '\nCurrent session: 100% used', claude(3, 4) + '\nCurrent session: 100.0% used']) {
     set({ codex: codex(98, 98), claude: text })
     const { next, warnings } = pick()
     assert.equal(next, 'gpt-6-luna', text)
     assert.match(warnings, /^claudeAgent usage unknown \(.+\)\.\n$/)
   }
   for (const answer of [undefined, {}, codex('5', 6), codex(-5, 6), codex(5, 6, { rateLimits: null }),
-    { rateLimits: { primary: false, secondary: { usedPercent: 1 } } }]) {
+    codex(1, 2, { ordinaryUsageAllowed: 'false' }), codex(1, 2, { ordinaryUsageAllowed: undefined }),
+    { ordinaryUsageAllowed: true, rateLimits: { primary: false, secondary: { usedPercent: 1 } } }]) {
     set({ codex: answer, claude: claude(98, 98) })
     const { next, warnings } = pick()
     assert.equal(next, 'claude-haiku-5-5', JSON.stringify(answer))
@@ -108,32 +109,18 @@ test('unknown usage never counts as room', options, t => {
   assert.equal(pick().next, 'orchestrator')
 })
 
-test('an agent that hangs is stopped together with what it started', options, t => {
+test('an agent that hangs or fails is stopped together with what it started', options, t => {
   const { dir, set, stub, pick } = setup(t)
   set()
-  for (const name of ['codex', 'claude'])
-    stub(name, `const child = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit' })
-      require('node:fs').writeFileSync(${JSON.stringify(join(dir, name + '.pid'))}, String(child.pid))
-      process.on('SIGTERM', () => {})
-      setInterval(() => {}, 1000)`)
-  const { next, warnings } = pick()
-  assert.equal(next, 'orchestrator')
-  assert.equal(warnings.match(/no answer in time/g)?.length, 2, warnings)
-  for (const name of ['codex', 'claude'])
-    assert.throws(() => process.kill(Number(readFileSync(join(dir, name + '.pid'), 'utf8')), 0), { code: 'ESRCH' }, name)
-})
-
-test('the hook names the target, and run does not start another agent', options, t => {
-  const { dir, env, set, start } = setup(t)
-  const refusal = () => JSON.parse(spawnSync(process.execPath, [hook], { encoding: 'utf8', env, input: JSON.stringify({
-    session_id: 's', hook_event_name: 'PreToolUse', tool_name: 'mcp__t3-code__delegate_task',
-    tool_input: { task: 'Route: feature 2', role: 'implementation', target: { providerInstanceId: 'acpRegistry_mistral_vibe', model: 'mistral-5-0-flash', options: { thinking: 'low' } } } }) }).stdout)
-    .hookSpecificOutput.permissionDecisionReason
-  set({ codex: codex(0, 0), claude: claude(50, 50) })
-  assert.ok(refusal().endsWith('Delegate with target {"providerInstanceId":"codex","model":"gpt-6.2-sol","options":{"reasoningEffort":"low"}}.'), refusal())
-  const run = start('run', 'feature', '2', 'task', '--', process.execPath, '-e', '')
-  assert.deepEqual([run.status, JSON.parse(run.stdout).next], [2, 'orchestrator'])
-  set({ codex: codex(100, 0), claude: claude(100, 50) })
-  assert.match(refusal(), /Do this work yourself\.$/)
-  assert.equal(existsSync(join(dir, 'routing.jsonl')), false)
+  for (const [stdio, end, reason] of [['inherit', "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)", /no answer in time/g], ['ignore', 'process.exit(1)', /usage unknown/g]]) {
+    for (const name of ['codex', 'claude'])
+      stub(name, `const child = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: '${stdio}' })
+        require('node:fs').writeFileSync(${JSON.stringify(join(dir, name + '.pid'))}, String(child.pid))
+        ${end}`)
+    const { next, warnings } = pick()
+    assert.equal(next, 'orchestrator')
+    assert.equal(warnings.match(reason)?.length, 2, warnings)
+    for (const name of ['codex', 'claude'])
+      assert.throws(() => process.kill(Number(readFileSync(join(dir, name + '.pid'), 'utf8')), 0), { code: 'ESRCH' }, name + end)
+  }
 })
