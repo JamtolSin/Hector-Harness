@@ -143,9 +143,9 @@ function choose() {
   const from = Math.max(entry.base - 1, ...failed.map((model) => models.indexOf(model) + 1))
   return { samples, next: models.find((_, tier) => tier >= from && states[tier] === 'new') ?? 'orchestrator' }
 }
-const { samples, next: chosen } = choose()
 // Only before a dispatch: `record` and `drop` need no answer from Vibe.
-const limit = action === 'pick' || action === 'run' ? await vibeLimit(dir) : null
+const limit = action === 'pick' || action === 'run' ? await vibeLimit() : null
+const { samples, next: chosen } = choose() // after the wait, so it sees what other sessions recorded meanwhile
 const next = limit ? 'orchestrator' : chosen
 const thinking = Number(entry.base) >= 3 ? 'high' : 'low'
 console.log(JSON.stringify({ kind: entry.kind, base: Number(entry.base), samples, next, thinking, ...(limit && { reason: 'vibe-limit', ...limit }) }))
@@ -154,6 +154,13 @@ if (action === 'run') {
   context = { thinking, userModel: false, startedAt: new Date().toISOString() }
   let feedback = ''
   for (let fixes = 0; fixes <= 3; fixes++) {
+    const full = fixes ? await vibeLimit() : null
+    if (full) {
+      console.log(JSON.stringify({ model: next, fixes: fixes - 1, reason: 'vibe-limit', ...full }))
+      console.error('Vibe is out of allowance before the correction. No sample recorded.')
+      process.exitCode = 2
+      break
+    }
     const worker = spawnSync('vibe', ['--model', next, '--thinking', thinking, '--approval-policy', 'accept-edits',
       '-p', task + '\nDo not delegate, commit or publish.' + feedback], { stdio: ['ignore', 'inherit', 'inherit'] })
     if (worker.error || worker.status !== 0) throw worker.error ?? new Error('Vibe failed. No sample recorded.')

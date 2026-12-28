@@ -58,6 +58,7 @@ function router(...args) {
 function chosen(plan) {
   const result = router("pick", plan.kind, plan.base, ...(plan.failed.length ? ["not", ...plan.failed] : []));
   if (result.status !== 0) throw new Error(`route.mjs pick ${plan.kind} ${plan.base} exited ${result.status}: ${result.stderr.trim().split("\n")[0]}`);
+  process.stderr.write(result.stderr); // such as unknown Vibe usage
   return JSON.parse(result.stdout);
 }
 
