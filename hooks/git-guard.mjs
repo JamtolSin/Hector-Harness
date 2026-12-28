@@ -5,7 +5,7 @@
 // `git ...` command is read: aliases, scripts, `sh -c`, variables, a command behind sudo and command
 // substitution inside quotes are not seen, and a command it cannot parse is allowed after one stderr
 // line. Quotes nested in a double-quoted `$(...)` or backticks are paired in order, not by nesting, so an
-// odd one there is misread. Arguments never reach the message. See README.md.
+// odd one, or a mix of `\"` and `"`, is misread there. Arguments never reach the message. See README.md.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
