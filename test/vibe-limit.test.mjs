@@ -50,7 +50,7 @@ function setup(t) {
       if (mode === 'twice' && method === '_account/read') setTimeout(() => console.log(JSON.stringify({ id, result: { budget: { usagePercentage: 0 } } })), 5)
     })`)
   const worker = stub('worker', `fs.appendFileSync(at('worked'), 'x')`)
-  const env = { ...process.env, HECTOR_ROUTER_DIR: dir, HECTOR_VIBE_ACP: acp, WORKER: worker, PATH: '/nonexistent' }
+  const env = { ...process.env, HECTOR_ROUTER_DIR: dir, HECTOR_VIBE_ACP: acp, HECTOR_CODEX: '', HECTOR_CLAUDE: '', WORKER: worker, PATH: '/nonexistent' }
   const account = (value, more) => writeFileSync(at('account'), JSON.stringify({ budget: value, ...more }))
   const start = (args, extra) => spawnSync(process.execPath, ['--import', preload, route, ...args], { encoding: 'utf8', env: { ...env, ...extra } })
   const read = ({ next, reason, window, until }) => ({ next, reason, window, until })
