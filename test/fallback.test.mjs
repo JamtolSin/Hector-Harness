@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const route = fileURLToPath(new URL('../skills/coder/route.mjs', import.meta.url))
@@ -30,9 +30,7 @@ function setup(t) {
     rpc('codex', { initialize: {}, ...(codexAnswer && { 'account/rateLimits/read': codexAnswer }) })
     stub('claude', claudeText === undefined ? 'process.exit(1)' : `console.log(JSON.stringify({ result: ${JSON.stringify(claudeText)} }))`)
   }
-  const env = { ...process.env, HECTOR_ROUTER_DIR: dir, HECTOR_VIBE_ACP: join(dir, 'acp.cjs'), HECTOR_CODEX: join(dir, 'codex.cjs'), HECTOR_CLAUDE: join(dir, 'claude.cjs'), PATH: dir + delimiter + process.env.PATH }
-  writeFileSync(join(dir, 'vibe'), '#!/bin/sh\nexit 1\n') // never the real worker
-  chmodSync(join(dir, 'vibe'), 0o755)
+  const env = { ...process.env, HECTOR_ROUTER_DIR: dir, HECTOR_VIBE_ACP: join(dir, 'acp.cjs'), HECTOR_CODEX: join(dir, 'codex.cjs'), HECTOR_CLAUDE: join(dir, 'claude.cjs'), PATH: dir } // no real agent in reach
   const start = (...args) => spawnSync(process.execPath, [route, ...args], { encoding: 'utf8', env })
   const pick = (base = 1) => {
     const result = start('pick', 'feature', String(base))

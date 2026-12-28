@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { promisify } from 'node:util'
-import { ask } from './vibe-limit.mjs'
+import { ask, unknown } from './vibe-limit.mjs'
 
 // Who works while Vibe is paused, by base 1..4.
 const agents = [
@@ -39,7 +39,7 @@ export async function fallback(base) {
       if (!windows.length || !windows.every(Number.isFinite)) throw new Error('no percentages in the answer')
       return 100 - Math.max(...windows)
     } catch (error) {
-      console.error(`${providerInstanceId} usage unknown (${error.message.split('\n')[0]}).`)
+      unknown(providerInstanceId, error)
       return 0
     }
   }))
