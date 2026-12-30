@@ -512,3 +512,135 @@ test("promote and remove in a linked worktree change the repo files only", (t) =
   assert.deepEqual(snapshot(home), before);
   assert.equal(fs.readFileSync(configPath(home), "utf8"), config);
 });
+
+// A fixed temp name lets a symlink at that path redirect the write into a file of the user's.
+test("a stray config.json.tmp cannot be written through", (t) => {
+  const home = tmp(t), dir = path.join(home, ".hector"), victim = path.join(dir, "rules.local.md"), temp = path.join(dir, "config.json.tmp");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(victim, "my own rules\n");
+  fs.symlinkSync(victim, temp);
+  ok(run(home, "sync"));
+  assert.equal(fs.readFileSync(victim, "utf8"), "my own rules\n", "the write went through the symlink");
+  assert.equal(JSON.parse(fs.readFileSync(configPath(home), "utf8")).version, 1);
+  assert.equal(fs.lstatSync(configPath(home)).isSymbolicLink(), false);
+});
+
+// catalog.json is the only list of names; a half-written one must stop the command, not half-run it.
+test("a broken catalog stops promote and remove before anything moves", (t) => {
+  const repo = copyOf(t), home = tmp(t), catalogPath = path.join(repo, "catalog.json"), good = fs.readFileSync(catalogPath, "utf8");
+  const item = (over) => JSON.stringify({ skills: { tdd: { default: true, requires: [], description: "d", ...over } }, features: {} });
+  const broken = [
+    "{}",
+    '{"skills": {}}',
+    '{"skills": [], "features": {}}',
+    '{"skills": {"tdd": {"default": "yes", "requires": [], "description": ""}}, "features": {}}',
+    '{"skills": {"tdd": {"default": true, "requires": "x", "description": ""}}, "features": {}}',
+    '{"skills": {"tdd": {"default": true, "requires": [1], "description": ""}}, "features": {}}',
+    '{"skills": {"tdd": {"default": true, "requires": [], "description": 7}}, "features": {}}',
+    '{"skills": {"tdd": {"default": true, "requires": ["nope"], "description": ""}}, "features": {}}',
+    '{"skills": {"format": {"default": true, "requires": [], "description": ""}}, "features": {"format": {"default": true, "requires": [], "description": ""}}}',
+    item({ requires: ["nope"] }),
+    "{",
+  ];
+  for (const body of broken) {
+    fs.writeFileSync(catalogPath, body);
+    for (const args of [["remove", "sap"], ["promote", "ladder"]]) {
+      const result = runIn(repo, home, ...args);
+      assert.equal(result.status, 1, `${body} ${args.join(" ")}\n${result.stdout}`);
+      assert.match(result.stderr, /catalog\.json/, result.stderr);
+      assert.equal(fs.readFileSync(catalogPath, "utf8"), body);
+      assert.ok(fs.existsSync(path.join(repo, "skills", "sap")), `${body}: sap was deleted`);
+      assert.ok(fs.existsSync(path.join(repo, "lab", "ladder")), `${body}: ladder was moved`);
+      assert.deepEqual(fs.readdirSync(repo).sort().filter((n) => n.startsWith("skills-")), []);
+    }
+  }
+  fs.writeFileSync(catalogPath, good);
+  ok(runIn(repo, home, "sync"));
+});
+
+test("only a command that ends at our hook file name is ours", (t) => {
+  const home = tmp(t), file = path.join(home, ".claude", "settings.json");
+  const looks = (name) => ({ matcher: "Bash", hooks: [{ type: "command", command: `node "${slash(path.join(REPO, "hooks", name))}"` }] });
+  const own = { hooks: { PreToolUse: [looks("format.mjs.custom"), looks("git-guard.mjs.bak")] } };
+  fs.mkdirSync(path.dirname(file));
+  fs.writeFileSync(file, JSON.stringify(own));
+  ok(run(home, "sync"));
+  const after = hookCommands(home);
+  assert.ok(after.includes("format.mjs.custom"), "a command with more after the file name is not ours");
+  assert.ok(after.includes("git-guard.mjs.bak"), after);
+  ok(run(home, "uninstall"));
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), own);
+});
+
+test("remove on a fresh home saves the state it applies", (t) => {
+  const repo = copyOf(t), home = tmp(t);
+  ok(runIn(repo, home, "remove", "example"));
+  assert.equal(fs.existsSync(path.join(repo, "lab", "example")), false);
+  assert.deepEqual(state(home), DEFAULTS, "the applied state was not saved");
+  ok(runIn(repo, home, "sync"));
+  assert.deepEqual(state(home), DEFAULTS, "the sync must keep the saved choice");
+  assert.equal(installed(home, "coder"), false, "the sync switched on the whole install");
+});
+
+test("a lab skill named like a feature is refused", (t) => {
+  const repo = copyOf(t), home = tmp(t), catalogPath = path.join(repo, "catalog.json"), original = fs.readFileSync(catalogPath, "utf8");
+  fs.cpSync(path.join(repo, "lab", "example"), path.join(repo, "lab", "format"), { recursive: true });
+  ok(runIn(repo, home, "sync"));
+  for (const args of [["promote", "format"], ["remove", "format"]]) {
+    const result = runIn(repo, home, ...args);
+    assert.equal(result.status, 1, args.join(" "));
+    assert.match(result.stderr, /feature/i, result.stderr);
+    assert.ok(fs.existsSync(path.join(repo, "lab", "format")), `${args.join(" ")} moved the lab folder`);
+    assert.equal("format" in JSON.parse(fs.readFileSync(catalogPath, "utf8")).skills, false);
+    assert.equal(fs.readFileSync(catalogPath, "utf8"), original);
+  }
+});
+
+test("an uncatalogued skills/ folder does not replace a feature of the same name", (t) => {
+  const repo = copyOf(t), home = tmp(t);
+  fs.cpSync(path.join(repo, "lab", "example"), path.join(repo, "skills", "format"), { recursive: true });
+  const listed = runIn(repo, home, "list");
+  ok(listed);
+  assert.ok(listed.stdout.includes(`format — ${catalog.features.format.description}`), "the feature was replaced by the folder");
+  ok(runIn(repo, home, "off", "format"));
+  assert.ok(catalog.features.format.description.length > 0);
+});
+
+// A missing catalog item is new; it must take its default before a requirement is checked against it.
+test("a missing item is filled in before a requirement is pruned", (t) => {
+  const home = tmp(t);
+  ok(run(home, "sync"));
+  const saved = JSON.parse(fs.readFileSync(configPath(home), "utf8"));
+  delete saved.on.grilling;
+  fs.writeFileSync(configPath(home), JSON.stringify(saved, null, 2));
+  ok(run(home, "off", "format"));
+  const after = state(home);
+  assert.equal(after.grilling, true, "the new item was not filled in");
+  assert.equal(after["grill-me"], true, "grill-me was turned off for a missing item");
+  assert.equal(after["grill-with-docs"], true);
+  assert.equal(after.format, false);
+});
+
+test("a foreign commit-msg section is not an install", (t) => {
+  const home = tmp(t);
+  gitConfig(home, "hook.hector-root-cause.event", "pre-push");
+  gitConfig(home, "hook.hector-root-cause.command", "node /somewhere-else/root-cause.mjs");
+  const result = run(home, "sync");
+  ok(result);
+  assert.deepEqual(state(home), DEFAULTS, "a foreign section made it look like our install");
+  assert.match(result.stderr, /not ours|left alone/i);
+  assert.equal(installed(home, "coder"), false);
+});
+
+test("CLAUDE.md is left alone when no import line changes", (t) => {
+  const home = tmp(t), file = path.join(home, ".claude", "CLAUDE.md");
+  fs.mkdirSync(path.dirname(file));
+  const mixed = "first\r\nsecond\n@~/.hector/AGENTS.md\nthird\r\nfourth\n";
+  fs.writeFileSync(file, mixed);
+  ok(run(home, "sync"));
+  assert.equal(fs.readFileSync(file, "utf8"), mixed, "a file with mixed endings was rewritten");
+  ok(run(home, "off", "rules"));
+  assert.equal(fs.readFileSync(file, "utf8"), "first\r\nsecond\nthird\r\nfourth\n", "only the import line goes");
+  ok(run(home, "on", "rules"));
+  assert.equal(fs.readFileSync(file, "utf8"), "first\r\nsecond\nthird\r\nfourth\n@~/.hector/AGENTS.md\n");
+});

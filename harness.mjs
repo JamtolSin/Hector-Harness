@@ -81,8 +81,23 @@ let CATALOG = null;
 function catalog() {
   if (CATALOG) return CATALOG;
   const file = catalogFile();
-  try { return (CATALOG = JSON.parse(text(file))); }
-  catch (e) { throw new Error(`cannot read ${file}: ${e.message}`); }
+  const bad = (why) => new Error(`${file} ${why}; fix it, nothing was changed`);
+  let data;
+  try { data = JSON.parse(text(file)); } catch (e) { throw bad(`is not valid JSON (${e.message})`); }
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw bad("is not an object");
+  for (const group of ["skills", "features"]) {
+    const named = data[group];
+    if (!named || typeof named !== "object" || Array.isArray(named)) throw bad(`needs a "${group}" object`);
+    for (const [name, item] of Object.entries(named)) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) throw bad(`entry '${name}' is not an object`);
+      if (typeof item.default !== "boolean") throw bad(`entry '${name}' needs a true or false default`);
+      if (!Array.isArray(item.requires) || item.requires.some((r) => typeof r !== "string")) throw bad(`entry '${name}' needs a requires array of names`);
+      if (typeof item.description !== "string") throw bad(`entry '${name}' needs a description string`);
+      for (const r of item.requires) if (!Object.hasOwn(data.skills, r)) throw bad(`'${name}' requires '${r}', which is not a listed skill`);
+      if (group === "features" && Object.hasOwn(data.skills, name)) throw bad(`'${name}' is listed as a skill and as a feature`);
+    }
+  }
+  return (CATALOG = data);
 }
 function writeCatalog(data) {
   const one = (i) => `{ "default": ${i.default === true}, "requires": [${(i.requires || []).map((r) => `"${r}"`).join(", ")}], "description": ${JSON.stringify(i.description || "")} }`;
@@ -104,7 +119,8 @@ function items() {
   for (const [name, item] of Object.entries(data.features || {})) out.set(name, entry("feature", item));
   for (const dir of dirs(SKILLS)) {
     const name = path.basename(dir);
-    if (!out.has(name)) out.set(name, { kind: "skill", default: true, requires: [], description: skillDescription(dir) });
+    if (out.has(name)) continue; // a feature of that name wins: a folder must not replace it
+    out.set(name, { kind: "skill", default: true, requires: [], description: skillDescription(dir) });
   }
   return out;
 }
@@ -123,10 +139,13 @@ function readConfig() {
   return data.on;
 }
 function writeConfig(on) {
-  const file = configFile(), temp = file + ".tmp";
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(temp, JSON.stringify({ version: 1, on }, null, 2) + "\n");
-  fs.renameSync(temp, file); // a pull-time sync never reads half a file
+  const file = configFile(), dir = path.dirname(file);
+  fs.mkdirSync(dir, { recursive: true });
+  const temp = fs.mkdtempSync(path.join(dir, "config.json-")); // exclusive and unique: nothing can sit at its name
+  try {
+    fs.writeFileSync(path.join(temp, "new"), JSON.stringify({ version: 1, on }, null, 2) + "\n");
+    fs.renameSync(path.join(temp, "new"), file); // a pull-time sync never reads half a file
+  } finally { fs.rmSync(temp, { recursive: true, force: true }); }
 }
 
 // ---- resolving the state
@@ -151,15 +170,16 @@ function pruneRequires(state, list) {
   }
   return down;
 }
-// new catalog items take their default, a choice broken by a requirement goes off. A saving caller
-// writes the file; a saving or announcing caller says what changed, also with --quiet.
-function settle(state, list, { save = false, announce = save } = {}) {
+// a catalog item the saved choice misses is new and takes its default, always before a requirement is
+// checked; announce only decides whether that and every turned-off skill are printed
+function settle(state, list, announce = false) {
   const added = [];
-  if (announce) for (const [name, item] of list) if (!(name in state)) { state[name] = item.default; added.push(`${name} is new: ${item.default ? "on" : "off"}`); }
+  for (const [name, item] of list) if (!(name in state)) { state[name] = item.default; added.push(`${name} is new: ${item.default ? "on" : "off"}`); }
   const down = pruneRequires(state, list);
-  if (save && (added.length || down.length)) writeConfig(state);
-  for (const line of added) say(line);
-  for (const { name, missing } of down) say(`${name} is off: it needs ${missing.join(", ")}`);
+  if (announce) {
+    for (const line of added) say(line);
+    for (const { name, missing } of down) say(`${name} is off: it needs ${missing.join(", ")}`);
+  }
   return state;
 }
 
@@ -170,7 +190,14 @@ function hookFile(command) {
   let c = String(command || "").replace(/\\/g, "/");
   if (WIN) c = c.toLowerCase();
   const prefix = (WIN ? FWD.toLowerCase() : FWD) + "/hooks/";
-  return Object.keys(HOOK_FEATURE).find((f) => c.includes(prefix + f)) || null;
+  // the file name must end the command: a quote, whitespace or nothing may follow, so a .custom
+  // or a .bak copy is somebody else's hook
+  for (const file of Object.keys(HOOK_FEATURE))
+    for (let at = c.indexOf(prefix + file); at >= 0; at = c.indexOf(prefix + file, at + 1)) {
+      const next = c.charAt(at + prefix.length + file.length);
+      if (!next || next === '"' || next === "'" || /\s/.test(next)) return file;
+    }
+  return null;
 }
 const hookFiles = (state) => new Set(Object.entries(HOOK_FEATURE).filter(([, item]) => state[item] === true).map(([file]) => file));
 
@@ -179,12 +206,23 @@ const hooksOf = (file) => {
   if (!raw.trim()) return {};
   try { return JSON.parse(raw); } catch { return null; }
 };
-const rootCauseConfig = () => {
+const rootCauseSection = () => {
   const file = path.join(HOME, ".gitconfig");
-  try {
-    const out = execFileSync("git", [...(TEST ? ["config", "--file", file] : ["config", "--global"]), "--get-regexp", "^hook\\.hector-root-cause\\."], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-    return out.trim();
-  } catch { return ""; }
+  const env = TEST ? { ...process.env, GIT_CONFIG_GLOBAL: file } : process.env;
+  const config = (args, options = {}) => execFileSync("git", [...(TEST ? ["config", "--file", file] : ["config", "--global"]), ...args], { encoding: "utf8", env, ...options });
+  let current = "";
+  try { current = config(["--get-regexp", "^hook\\.hector-root-cause\\."], { stdio: "pipe" }); }
+  catch (e) { if (e.status !== 1) throw e; }
+  const values = { command: [], event: [] };
+  let ours = true;
+  for (const line of current.split(/\r?\n/)) {
+    if (!line) continue;
+    const match = line.match(/^hook\.hector-root-cause\.([^ ]+)(?: (.*))?$/);
+    if (!match || !Object.hasOwn(values, match[1])) { ours = false; continue; }
+    values[match[1]].push(match[2] || "");
+  }
+  if (values.command.some((command) => !ROOT_CAUSE_COMMAND.test(command)) || values.event.some((event) => event !== "commit-msg")) ours = false;
+  return { current, values, ours, config, env };
 };
 // this harness already runs here: an install from before config.json had everything on
 function installed() {
@@ -199,29 +237,26 @@ function installed() {
     const dest = path.join(HOME, folder, "AGENTS.md"), stat = lstat(dest);
     if (stat && stat.isFile() && text(dest).startsWith(OURS)) return true;
   }
-  return !!rootCauseConfig();
+  const section = rootCauseSection(); // a foreign section under our name is not our install
+  return !!section.current && section.ours;
 }
 
 const interactive = () => !QUIET && process.stdin.isTTY && process.stdout.isTTY;
 // one resolver for every command: the saved choice, else an older install (everything on), else the
-// defaults. Saving is the caller's choice; only a saving caller reports a new item.
-async function resolve({ save = false, menu = false } = {}) {
+// defaults. It never writes; install() is the one place that saves a state and applies it.
+async function resolve({ menu = false, announce = false } = {}) {
   const list = items(), saved = readConfig();
-  if (saved) return settle({ ...saved }, list, { save }); // a catalog item missing from it is new
-  if (installed()) {
-    const state = everythingOn(list); // what an install from before config.json had
-    if (save) writeConfig(state);
-    return state;
-  }
-  if (menu && interactive()) {
-    const picked = await setupMenu(list, defaults(list));
-    if (!picked) return null; // cancelled: nothing written
-    if (save) writeConfig(picked);
-    return picked;
-  }
-  const state = settle(defaults(list), list); // never waits for input
-  if (save) { writeConfig(state); log("No saved choice yet: the defaults are installed. 'node harness.mjs list' shows them, 'node harness.mjs on <name>' adds one."); }
+  if (saved) return settle({ ...saved }, list, announce); // a catalog item missing from it is new
+  if (installed()) return everythingOn(list); // what an install from before config.json had
+  if (menu && interactive()) return setupMenu(list, defaults(list)); // null when cancelled
+  const state = settle(defaults(list), list, announce); // never waits for input
+  if (announce) log("No saved choice yet: the defaults are installed. 'node harness.mjs list' shows them, 'node harness.mjs on <name>' adds one.");
   return state;
+}
+// the one place that saves a choice and applies it, so a state that was applied is always saved
+function install(state) {
+  writeConfig(state);
+  apply(state);
 }
 
 // ---- setup: the menu only calls toggle(), Enter installs what is marked
@@ -294,28 +329,37 @@ function rulesContent(state) {
   if (fs.existsSync(local)) parts.push(text(local)); // the user's own rules: read only
   return MARKER + "\n" + parts.map((p) => (p.endsWith("\n") ? p : p + "\n")).join("");
 }
-// CLAUDE.md: our line replaces the old one where it stands, and keeps the file's line endings
+// CLAUDE.md: our line replaces the old one where it stands. Only a line that is an import line is
+// added, replaced or removed, and every other line keeps its own ending.
 function syncImport(add) {
-  const file = claudeMd(), legacy = legacyImport();
-  const raw = fs.existsSync(file) ? text(file) : "";
-  const eol = raw.includes("\r\n") ? "\r\n" : "\n";
-  const lines = raw ? raw.split(/\r?\n/) : [];
-  const final = raw === "" || /\r?\n$/.test(raw);
-  let body = final && lines.length ? lines.slice(0, -1) : lines.slice();
-  body = body.map((l) => (l === legacy ? IMPORT : l));
-  if (add) {
-    let seen = false;
-    body = body.filter((l) => {
-      if (l !== IMPORT) return true;
-      if (seen) return false;
-      return (seen = true);
-    });
-    if (!seen) body.push(IMPORT);
-  } else body = body.filter((l) => l !== IMPORT && l !== legacy);
-  const out = body.join(eol) + (body.length && final ? eol : "");
-  if (out === raw) return;
+  const file = claudeMd(), legacy = legacyImport(), raw = fs.existsSync(file) ? text(file) : "";
+  const parts = raw ? raw.split(/(?<=\n)/) : [];
+  const out = [];
+  let seen = false, changed = false, eol = "";
+  for (const part of parts) {
+    const line = part.replace(/\r?\n$/, ""), end = part.slice(line.length);
+    if (end) eol = end;
+    if (line === legacy) {
+      changed = true;
+      if (add) { out.push(IMPORT + end); seen = true; } // replaced where it stood, with the ending it had
+      continue;
+    }
+    if (line === IMPORT) {
+      if (!add || seen) { changed = true; continue; } // removed, and never both
+      seen = true;
+    }
+    out.push(part);
+  }
+  if (add && !seen) {
+    const end = eol || "\n", last = out.pop();
+    if (last !== undefined) out.push(/\n$/.test(last) ? last : last + end); // keep the file's own last ending
+    out.push(IMPORT + end);
+    changed = true;
+  }
+  const next = out.join("");
+  if (!changed || next === raw) return;
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, out);
+  fs.writeFileSync(file, next);
   step(`${add ? "added" : "removed"} '${IMPORT}' in ${file}`);
 }
 function syncRules(state) {
@@ -451,22 +495,8 @@ function rootCauseHook(on) {
   const copyStat = lstat(copy);
   const copyOurs = !!copyStat && copyStat.isFile() && text(copy).startsWith(COPY_MARKER);
   const dropCopy = () => { if (copyOurs) fs.unlinkSync(copy); };
-  const file = path.join(HOME, ".gitconfig");
-  const env = TEST ? { ...process.env, GIT_CONFIG_GLOBAL: file } : process.env;
-  const config = (args, options = {}) => execFileSync("git", [...(TEST ? ["config", "--file", file] : ["config", "--global"]), ...args], { encoding: "utf8", env, ...options });
   fs.mkdirSync(HOME, { recursive: true });
-  let current = "";
-  try { current = config(["--get-regexp", "^hook\\.hector-root-cause\\."], { stdio: "pipe" }); }
-  catch (e) { if (e.status !== 1) throw e; }
-  const values = { command: [], event: [] };
-  let ours = true;
-  for (const line of current.split(/\r?\n/)) {
-    if (!line) continue;
-    const match = line.match(/^hook\.hector-root-cause\.([^ ]+)(?: (.*))?$/);
-    if (!match || !Object.hasOwn(values, match[1])) { ours = false; continue; }
-    values[match[1]].push(match[2] || "");
-  }
-  if (values.command.some((command) => !ROOT_CAUSE_COMMAND.test(command)) || values.event.some((event) => event !== "commit-msg")) ours = false;
+  const { current, values, ours, config, env } = rootCauseSection();
   if (!ours) { warn("hook.hector-root-cause section is not ours; left alone"); return; }
   if (!on) {
     if (!current) return dropCopy();
@@ -559,9 +589,9 @@ const untouched = () => { log("linked worktree: global state left untouched"); r
 async function sync() {
   if (linkedWorktree()) return untouched();
   if (TEST) log(`TEST MODE: home = ${HOME}`);
-  const state = await resolve({ save: true, menu: true });
+  const state = await resolve({ menu: true, announce: true });
   if (!state) return log("cancelled: nothing was changed"), false;
-  apply(state);
+  install(state);
 }
 
 const commands = {
@@ -572,8 +602,7 @@ const commands = {
     const list = items(), state = await resolve(); // reads the saved choice, and refuses a broken file, before the menu
     const picked = await setupMenu(list, state);
     if (!picked) return false;
-    writeConfig(picked);
-    apply(picked);
+    install(picked);
   },
   async list() {
     const list = items(), state = await resolve();
@@ -586,9 +615,8 @@ const commands = {
     if (!list.has(arg1)) throw new Error(`no item '${arg1}' in catalog.json or skills/. 'node harness.mjs list' shows them all`);
     const state = await resolve(), added = [];
     turnOn(state, arg1, list, added);
-    writeConfig(state);
+    install(state);
     log(`turned on: ${added.join(", ")}`);
-    apply(state);
   },
   async off() {
     if (linkedWorktree()) return untouched();
@@ -599,8 +627,7 @@ const commands = {
     if (needed.length) throw new Error(`'${arg1}' is still needed by ${needed.join(", ")}; turn those off first`);
     state[arg1] = false;
     pruneRequires(state, list);
-    writeConfig(state);
-    apply(state);
+    install(state);
   },
   init() {
     if (!arg1) throw new Error("usage: node harness.mjs init <project-path>");
@@ -642,6 +669,7 @@ const commands = {
   async remove() {
     const name = skillName(arg1);
     const list = items(), cat = catalog(), state = await resolve(); // read both files before touching anything
+    if (Object.hasOwn(cat.features, name)) throw new Error(`'${name}' is a feature in catalog.json, not a skill folder`);
     const needed = [...list].filter(([other, item]) => item.kind === "skill" && other !== name && item.requires.includes(name)).map(([other]) => other);
     if (needed.length) throw new Error(`'${name}' is required by ${needed.join(", ")}; remove those first`);
     const p = [path.join(SKILLS, name), path.join(LAB, name)].find((d) => fs.existsSync(d));
@@ -657,13 +685,14 @@ const commands = {
       step(`removed ${name} from catalog.json`);
     }
     if (linked) return untouched(); // the repo files only
-    if (name in state) { delete state[name]; writeConfig(state); }
-    apply(state); // prunes the global links
+    delete state[name];
+    install(state); // prunes the global links
   },
   async promote() {
     const name = skillName(arg1);
     const src = need(name, LAB);
     const cat = catalog(), state = await resolve(); // read both files before moving anything
+    if (Object.hasOwn(cat.features, name)) throw new Error(`'${name}' is a feature in catalog.json, not a skill folder`);
     const dest = path.join(SKILLS, name);
     if (fs.existsSync(dest)) throw new Error(`${dest} already exists`);
     fs.mkdirSync(SKILLS, { recursive: true });
@@ -674,8 +703,7 @@ const commands = {
     step(`added ${name} to catalog.json`);
     if (linkedWorktree()) return untouched(); // the repo files only
     turnOn(state, name, items(), []);
-    writeConfig(state);
-    apply(state);
+    install(state);
   },
   async unused() {
     const state = await resolve();
