@@ -16,6 +16,7 @@
 | [grilling](skills/grilling/SKILL.md) | 구상 | 계획을 결정 트리로 나눠 라운드마다 질문하고 추천 답을 제시 (`grill-me`, `grill-with-docs`가 호출) | "이 계획을 grilling해줘" |
 | [domain-modeling](skills/domain-modeling/SKILL.md) | 구상 | 용어를 다듬어 `GLOSSARY.md`에 바로 기록하고, 필요할 때만 ADR 작성 (`grill-with-docs`가 호출) | "이 용어들을 GLOSSARY.md에 정리해줘" |
 | [code-review](skills/code-review/SKILL.md) | 리뷰 | 기준 커밋 이후 변경을 Standards(레포 코딩 규칙)·Spec(이슈·스펙) 두 축으로 하위 에이전트가 따로 리뷰 (`tdd`가 참고). Claude Code 내장 `/code-review`와 이름이 같다 | "main 이후 변경을 code-review해줘" |
+| [openui-bench](skills/openui-bench/SKILL.md) | 구현 | 문의 폼·결과 표·상태 카드 요청이면 OpenUI를 말하지 않아도 자동 실행. OpenUI Lang으로 만들고 jsdom으로 동작 검증 (기존 UI 코드가 있는 프로젝트는 제외) | "문의 폼 만들어줘" |
 | [codebase-design](skills/codebase-design/SKILL.md) | 구상 | deep module 설계 용어(module, interface, seam, adapter)와 원칙, 인터페이스 대안 비교 (`tdd`가 참고) | "이 모듈의 인터페이스를 더 깊게 설계해줘" |
 | [tdd](skills/tdd/SKILL.md) | 구현 · 테스트&검증 | 공개 인터페이스를 검증하는 테스트를 먼저 작성하고 red-green 사이클로 기능 구현 또는 버그 수정 (인터페이스 설계는 `codebase-design` 참고) | "$tdd로 실패하는 테스트부터 작성해 이 버그를 고쳐줘" |
 | [coder](skills/coder/SKILL.md) | 구현 | 코드 구현을 난이도에 맞는 Vibe 모델(Mistral·DeepSeek·GLM)에 위임. Vibe 한도가 차면 여유가 많은 Codex나 Claude에 위임. 작업 계약(`TASK.md`)을 작업 브랜치에서 증거 붙은 PR까지 진행. 혼자면 작업 1개 = PR 1개, 오케스트레이터 아래면 서브에이전트는 브랜치만 올리고 오케스트레이터가 묶음당 PR 1개. 머지는 사용자 | "coder로 docs/tasks/<id>.md 해줘", "coder 오케스트레이터로 A10~A12 묶음 진행해줘" |

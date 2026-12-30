@@ -1,0 +1,104 @@
+{
+  "meta": {
+    "model": "gpt-6.3-astra",
+    "effort": "low",
+    "reps": 5,
+    "attempts": 30
+  },
+  "rows": [
+    {
+      "screen": "form",
+      "format": "openui",
+      "attempts": 5,
+      "successes": 5,
+      "success_rate": 1,
+      "with_metrics": 5,
+      "missing_metrics": 0,
+      "medians": {
+        "output_tokens": 115,
+        "output_minus_reasoning": 115,
+        "first_dom_ms": 7265,
+        "done_ms": 7301
+      }
+    },
+    {
+      "screen": "form",
+      "format": "json",
+      "attempts": 5,
+      "successes": 5,
+      "success_rate": 1,
+      "with_metrics": 5,
+      "missing_metrics": 0,
+      "medians": {
+        "output_tokens": 276,
+        "output_minus_reasoning": 276,
+        "first_dom_ms": 10028,
+        "done_ms": 10041
+      }
+    },
+    {
+      "screen": "table",
+      "format": "openui",
+      "attempts": 5,
+      "successes": 5,
+      "success_rate": 1,
+      "with_metrics": 5,
+      "missing_metrics": 0,
+      "medians": {
+        "output_tokens": 142,
+        "output_minus_reasoning": 142,
+        "first_dom_ms": 7998,
+        "done_ms": 8002
+      }
+    },
+    {
+      "screen": "table",
+      "format": "json",
+      "attempts": 5,
+      "successes": 5,
+      "success_rate": 1,
+      "with_metrics": 5,
+      "missing_metrics": 0,
+      "medians": {
+        "output_tokens": 172,
+        "output_minus_reasoning": 172,
+        "first_dom_ms": 8637,
+        "done_ms": 8648
+      }
+    },
+    {
+      "screen": "status",
+      "format": "openui",
+      "attempts": 5,
+      "successes": 5,
+      "success_rate": 1,
+      "with_metrics": 5,
+      "missing_metrics": 0,
+      "medians": {
+        "output_tokens": 37,
+        "output_minus_reasoning": 37,
+        "first_dom_ms": 5119,
+        "done_ms": 5121
+      }
+    },
+    {
+      "screen": "status",
+      "format": "json",
+      "attempts": 5,
+      "successes": 5,
+      "success_rate": 1,
+      "with_metrics": 5,
+      "missing_metrics": 0,
+      "medians": {
+        "output_tokens": 48,
+        "output_minus_reasoning": 48,
+        "first_dom_ms": 5891,
+        "done_ms": 5893
+      }
+    }
+  ],
+  "decision": {
+    "status": "pass",
+    "reasons": []
+  }
+}
