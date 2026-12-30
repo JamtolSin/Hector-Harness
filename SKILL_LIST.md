@@ -2,7 +2,7 @@
 
 이 하네스가 관리하는 스킬. 스킬을 추가·승격·삭제하면 이 파일도 고친다 (`harness` 스킬이 자동으로 한다).
 
-## skills/ (전역: 모든 에이전트에 링크됨)
+## skills/ (전역: 켠 것만 모든 에이전트에 링크됨)
 
 단계: 구상 → 구현 → 리뷰 → 테스트&검증 → 회고. 훅: 구현에 `hooks/format.mjs`(작성한 파일 포맷)와 `hooks/routing.mjs`(Vibe 모델 선택과 위임 기록 확인), 이 레포의 테스트&검증에 `.githooks/pre-commit`(`node --test`), 회고에 `hooks/usage.mjs`(스킬 사용일 기록).
 
@@ -57,6 +57,9 @@
 
 | 명령 | 동작 |
 |---|---|
+| `node harness.mjs setup` | 터미널에서 항목을 다시 고르기 |
+| `node harness.mjs list` | 항목별 설명과 현재 on/off |
+| `node harness.mjs on <name>` / `off <name>` | 이 컴퓨터에서만 켜고 끄기. 레포의 파일은 그대로 |
 | `node harness.mjs sandbox <name>` | 빈 sandbox에 `lab/<name>`만 링크. 출력된 `claude --setting-sources project`로 실행. 사용자 스킬·플러그인은 빠지고, `~/.claude/CLAUDE.md` 전역 규칙은 로드됨. Claude Code 전용 |
 | `node harness.mjs unsandbox <name>` | sandbox 삭제 |
 | `node harness.mjs try <name> [project]` | 그 프로젝트에만 링크 (기본: 현재 폴더) |
