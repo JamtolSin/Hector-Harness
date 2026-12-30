@@ -7,6 +7,7 @@ import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { check } from "../hooks/root-cause.mjs";
+import { allOn } from "./full-install.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const HARNESS = path.join(REPO, "harness.mjs");
@@ -57,6 +58,7 @@ function fixture(t, install = true, withInitial = true) {
   assert.equal(run("init", "-q").status, 0);
   git("config", "user.name", "Hook Test"); git("config", "user.email", "hook@example.com");
   const sync = () => execFileSync(process.execPath, [HARNESS, "sync", "--home", home, "--quiet"], { env, stdio: "pipe" });
+  allOn(home); // a full install, also when the test syncs later on
   if (install) sync();
   const initial = {
     "code.js": "export const value = 1;\n",

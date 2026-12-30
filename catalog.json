@@ -1,0 +1,27 @@
+{
+  "features": {
+    "rules": { "default": true, "requires": [], "description": "공용 작업 규칙(AGENTS.md)을 Claude Code·Codex·Vibe의 전역 규칙에 넣는다" },
+    "git-guard": { "default": true, "requires": [], "description": "에이전트가 작업을 지우는 git 명령을 실행하지 못하게 막는다" },
+    "root-cause": { "default": false, "requires": [], "description": "원인 증거 없는 수정 커밋을 막는다. 이 컴퓨터의 모든 Git 저장소와 직접 하는 커밋에도 적용된다" },
+    "format": { "default": false, "requires": [], "description": "Claude Code가 쓴 파일을 프로젝트의 ruff·prettier로 포맷한다" },
+    "usage": { "default": true, "requires": [], "description": "스킬을 마지막으로 쓴 날짜를 이 컴퓨터에만 기록한다" },
+    "codex-descriptions": { "default": true, "requires": [], "description": "Codex가 스킬 이름과 함께 설명도 모델에 보내게 한다" }
+  },
+  "skills": {
+    "harness": { "default": true, "requires": [], "description": "스킬 추가, 시험, 승격, 삭제" },
+    "find-skills": { "default": true, "requires": [], "description": "필요한 스킬 검색과 설치 안내" },
+    "into": { "default": true, "requires": [], "description": "PR·저장소·논문·영상 등을 종류에 맞게 정리" },
+    "grill-me": { "default": true, "requires": ["grilling"], "description": "질문으로 계획과 설계를 구체화" },
+    "grill-with-docs": { "default": true, "requires": ["grilling", "domain-modeling"], "description": "질문으로 설계를 구체화하며 ADR·용어집 작성" },
+    "grilling": { "default": true, "requires": [], "description": "계획을 결정 단위로 나눠 질문하고 추천 답 제시" },
+    "domain-modeling": { "default": true, "requires": [], "description": "용어집과 ADR 정리" },
+    "codebase-design": { "default": true, "requires": [], "description": "모듈과 인터페이스 설계 원칙" },
+    "ponytail": { "default": true, "requires": [], "description": "필요한 만큼만 가장 작게 구현" },
+    "tdd": { "default": true, "requires": ["codebase-design"], "description": "테스트를 먼저 쓰고 구현" },
+    "code-review": { "default": true, "requires": [], "description": "코딩 규칙과 스펙 두 기준으로 변경 리뷰" },
+    "retro": { "default": true, "requires": ["harness"], "description": "세션 회고와 안 쓰는 스킬 정리" },
+    "coder": { "default": false, "requires": ["ponytail", "tdd", "retro"], "description": "코드 구현을 Mistral Vibe 등 외부 워커에 위임. Vibe 계정이 필요하고, 켜면 모든 프로젝트의 구현을 위임한다" },
+    "openui-bench": { "default": false, "requires": [], "description": "OpenUI Lang으로 문의 폼·결과 표·상태 카드 제작" },
+    "sap": { "default": false, "requires": [], "description": "SAP 개발(CAP·UI5·BTP·ABAP) 전용 안내" }
+  }
+}

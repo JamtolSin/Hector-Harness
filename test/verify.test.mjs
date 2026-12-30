@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { allOn } from "./full-install.mjs";
 
 // A git hook (pre-commit runs `node --test`) exports these; a fixture must not inherit the repo's index.
 for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG"])
@@ -32,7 +33,7 @@ const syncSource = (t) => {
   const git = path.join(REPO, ".git");
   if (!fs.existsSync(git) || !fs.lstatSync(git).isFile()) return REPO;
   const dir = tmp(t);
-  for (const entry of ["harness.mjs", "AGENTS.md", "hooks", "adapters", "skills"]) fs.cpSync(path.join(REPO, entry), path.join(dir, entry), { recursive: true });
+  for (const entry of ["harness.mjs", "AGENTS.md", "catalog.json", "rules", "hooks", "adapters", "skills"]) fs.cpSync(path.join(REPO, entry), path.join(dir, entry), { recursive: true });
   return dir;
 };
 
@@ -61,6 +62,7 @@ test("sync registers a guard that refuses a destructive git command, and uninsta
   const own = { hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "user-guard" }] }] } };
   for (const file of Object.values(files)) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(own)); }
 
+  allOn(home);
   cli(source, home, "sync");
 
   for (const folder of [".claude", ".agents", ".codex"]) assert.deepEqual(linkNames(path.join(home, folder, "skills")), skillDirs, folder);
@@ -93,6 +95,8 @@ test("sync registers a guard that refuses a destructive git command, and uninsta
   assert.equal(fs.existsSync(path.join(home, ".hector", "root-cause.mjs")), false, "the commit-msg copy left behind");
   assert.equal(spawnSync("git", ["config", "--file", path.join(home, ".gitconfig"), "--get-regexp", "^hook\\.hector-root-cause\\."], { env: env(home) }).status, 1, "hector-root-cause config left behind");
   assert.equal(fs.readFileSync(path.join(home, ".claude", "CLAUDE.md"), "utf8").trim(), "", "the global rules import left behind");
+  assert.equal(fs.existsSync(path.join(home, ".hector", "config.json")), false, "the saved choice left behind");
+  assert.equal(fs.existsSync(path.join(home, ".hector", "AGENTS.md")), false, "the generated rules left behind");
 });
 
 // One command, so a local run and CI cannot disagree. The worker never gets its own.
