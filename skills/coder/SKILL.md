@@ -5,6 +5,8 @@ description: Route any code implementation (feature, bug fix, refactor, tests) t
 
 # Coder
 
+§0–§7 are for contract tasks. Any other implementation request starts at "Vibe worker selection", which names the sections it uses.
+
 ## 0. Mode
 
 | Mode | When | Branch | PR |
@@ -65,7 +67,7 @@ Open: decisions the user must make
 
 ### 6.1 Standalone
 - Push the branch and open a PR: draft if any Done when item is unmet.
-- Review fixes: push to the same branch, same PR. Never a second PR for the same task. The independent review record (§4) goes in that PR, also when the fix changed a test or the Verify command.
+- Review fixes: push to the same branch, same PR. Never a second PR for the same task while one is open. The independent review record (§4) goes in that PR, also when the fix changed a test or the Verify command.
 
 ### 6.2 Sub-agent
 - Push the task branch only. Do not open a PR.
@@ -99,7 +101,7 @@ Open: decisions the user must make
 
 ## Vibe worker selection
 
-For any code implementation, with or without a task contract. Without one, skip §0–§7: no branch or PR is implied. The global rules authorize it and name the exceptions (`rules/coder.md` in Hector-Harness, installed with this skill). Keep planning, review and final verification with the orchestrator (e.g. Astra or Opus). Workers never delegate again.
+For any code implementation, with or without a task contract. Without one, the approved outcome is the task: work on its existing branch and open PR, else on a new branch from the latest default branch, and finish with item 7. Of §0–§7, apply only §2's no-secrets rule, §4 and the report body in §6, with the request in place of the contract. Never work on the default branch. Respect any path limits in the request. The global rules authorize it and name the exceptions (`rules/coder.md` in Hector-Harness, installed with this skill). Keep planning, review and final verification with the orchestrator (e.g. Astra or Opus). Workers never delegate again.
 
 1. Before dispatch, choose a stable kind (`bugfix`, `feature`, `refactor`, `test`, `docs`) and base difficulty. Start at 1 and add one each for cross-module changes, uncertain diagnosis and compatibility or state risks. Keep the original base for feedback.
    - **Safety rule, permission or matching logic, or a design choice**: before any code, have one independent strong model attack the written rule with concrete cases. Put every case it finds into one task.
@@ -117,3 +119,5 @@ For any code implementation, with or without a task contract. Without one, skip 
    - The cheapest good model wins. When all its samples are clean and the next cheaper model is new, that one gets a trial. A retry has no trials.
    - No good model: the first new one from the base upward, on a retry also above every model that failed the task. None: `orchestrator`.
    History is shared across projects by kind and base in `~/.hector-harness/routing.jsonl`. Always write it there, even when the user limits the work to one folder: it is harness state, not project files. `HECTOR_ROUTER_DIR` is for the router's own tests only.
+
+7. Without a contract, carry on when the worker finishes, without waiting for the user: review the diff and send corrections and record as items 2–5 say, commit, run the full checks and E2E yourself (§4), have a model other than the author review it, fix what it finds, then push the branch and open the PR, or update the open one, with the §6 report as its body (`Task:` is the request or issue). The global rules say what one PR holds and when to stop and ask. The user asked for no PR: stop where they said.
