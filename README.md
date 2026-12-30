@@ -53,6 +53,14 @@ node harness.mjs off <name>
 
 모든 프로젝트에 적용할 개인 규칙은 `~/.hector/rules.local.md`에 쓰고 `node harness.mjs`를 실행한다. 공용 규칙 뒤에 붙는다. 레포 밖의 파일이라 `git pull`과 충돌하지 않고, 하네스는 이 파일을 고치거나 지우지 않는다.
 
+이 파일은 컴퓨터마다 따로 있고 자동으로 동기화되지 않는다. 여러 컴퓨터에서 같이 쓰려면 개인 비공개 저장소(dotfiles 등)에 두고 링크한다. 규칙을 고친 뒤에는 컴퓨터마다 `node harness.mjs`를 실행한다.
+
+```sh
+mkdir -p ~/.hector
+ln -s ~/dotfiles/rules.local.md ~/.hector/rules.local.md
+node harness.mjs
+```
+
 프로젝트 규칙 파일은 이렇게 만든다.
 
 ```sh
