@@ -558,18 +558,30 @@ test("a broken catalog stops promote and remove before anything moves", (t) => {
   ok(runIn(repo, home, "sync"));
 });
 
-test("only a command that ends at our hook file name is ours", (t) => {
+test("only a command the adapter generates for this folder is ours", (t) => {
   const home = tmp(t), file = path.join(home, ".claude", "settings.json");
-  const looks = (name) => ({ matcher: "Bash", hooks: [{ type: "command", command: `node "${slash(path.join(REPO, "hooks", name))}"` }] });
-  const own = { hooks: { PreToolUse: [looks("format.mjs.custom"), looks("git-guard.mjs.bak")] } };
+  const ours = (name) => `node "${slash(path.join(REPO, "hooks", name))}"`;
+  const looks = [
+    `${ours("format.mjs")}.custom`,
+    `node "/somewhere/else${slash(REPO)}/hooks/format.mjs"`,
+    "format.mjs.custom",
+    `${ours("format.mjs")} --check`,
+    `node "${slash(path.join(REPO, "hooks", "git-guard.mjs"))}" --strict`,
+  ];
+  const own = { hooks: { PreToolUse: looks.map((command) => ({ matcher: "Bash", hooks: [{ type: "command", command }] })) } };
   fs.mkdirSync(path.dirname(file));
   fs.writeFileSync(file, JSON.stringify(own));
   ok(run(home, "sync"));
+  assert.deepEqual(state(home), DEFAULTS, "a look-alike command counted as our install");
   const after = hookCommands(home);
-  assert.ok(after.includes("format.mjs.custom"), "a command with more after the file name is not ours");
-  assert.ok(after.includes("git-guard.mjs.bak"), after);
+  for (const command of looks) assert.ok(after.includes(command), command);
+  assert.ok(after.includes(ours("git-guard.mjs")), "our own command must still be there");
   ok(run(home, "uninstall"));
   assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), own);
+  // every hook the adapter generates for this folder still maps to its feature
+  allOn(home);
+  ok(run(home, "sync"));
+  for (const name of ["git-guard.mjs", "format.mjs", "usage.mjs", "routing.mjs"]) assert.ok(hookCommands(home).includes(ours(name)), name);
 });
 
 test("remove on a fresh home saves the state it applies", (t) => {
@@ -643,4 +655,48 @@ test("CLAUDE.md is left alone when no import line changes", (t) => {
   assert.equal(fs.readFileSync(file, "utf8"), "first\r\nsecond\nthird\r\nfourth\n", "only the import line goes");
   ok(run(home, "on", "rules"));
   assert.equal(fs.readFileSync(file, "utf8"), "first\r\nsecond\nthird\r\nfourth\n@~/.hector/AGENTS.md\n");
+});
+test("an unchanged choice is not written again", (t) => {
+  const home = tmp(t);
+  ok(run(home, "sync"));
+  const before = fs.statSync(configPath(home)).mtimeMs, bytes = fs.readFileSync(configPath(home), "utf8");
+  ok(run(home, "sync"));
+  assert.equal(fs.statSync(configPath(home)).mtimeMs, before, "the same state was written again");
+  assert.equal(fs.readFileSync(configPath(home), "utf8"), bytes);
+});
+
+test("a linked config keeps its link and is written through", (t) => {
+  const home = tmp(t), shared = path.join(home, "shared-state.json"), link = configPath(home);
+  const saved = { version: 1, on: { ...DEFAULTS } };
+  delete saved.on.grilling; // the sync fills it in, so it has to save
+  fs.mkdirSync(path.dirname(link), { recursive: true });
+  fs.writeFileSync(shared, JSON.stringify(saved, null, 2) + "\n");
+  fs.symlinkSync(shared, link);
+  ok(run(home, "sync"));
+  assert.equal(fs.lstatSync(link).isSymbolicLink(), true, "the sync replaced the user's link");
+  assert.equal(fs.readlinkSync(link), shared);
+  assert.equal(JSON.parse(fs.readFileSync(shared, "utf8")).on.grilling, true, "the write did not reach the real file");
+  // an edit in the shared file is what the next sync uses
+  const edited = JSON.parse(fs.readFileSync(shared, "utf8"));
+  edited.on.tdd = false;
+  fs.writeFileSync(shared, JSON.stringify(edited, null, 2) + "\n");
+  ok(run(home, "sync"));
+  assert.equal(installed(home, "tdd"), false, "the sync ignored the shared file");
+  ok(run(home, "off", "usage"));
+  assert.equal(JSON.parse(fs.readFileSync(shared, "utf8")).on.usage, false);
+  assert.equal(fs.lstatSync(link).isSymbolicLink(), true, "off replaced the user's link");
+});
+
+test("a catalog with a top-level key besides skills and features is refused", (t) => {
+  const repo = copyOf(t), home = tmp(t), catalogPath = path.join(repo, "catalog.json");
+  const body = JSON.stringify({ metadata: null, skills: catalog.skills, features: catalog.features }, null, 2);
+  fs.writeFileSync(catalogPath, body);
+  for (const args of [["remove", "sap"], ["promote", "ladder"]]) {
+    const result = runIn(repo, home, ...args);
+    assert.equal(result.status, 1, args.join(" "));
+    assert.match(result.stderr, /metadata/, result.stderr);
+    assert.equal(fs.readFileSync(catalogPath, "utf8"), body);
+    assert.ok(fs.existsSync(path.join(repo, "skills", "sap")), `${args.join(" ")} deleted sap`);
+    assert.ok(fs.existsSync(path.join(repo, "lab", "ladder")), `${args.join(" ")} moved ladder`);
+  }
 });

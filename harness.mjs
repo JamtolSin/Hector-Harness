@@ -85,6 +85,7 @@ function catalog() {
   let data;
   try { data = JSON.parse(text(file)); } catch (e) { throw bad(`is not valid JSON (${e.message})`); }
   if (!data || typeof data !== "object" || Array.isArray(data)) throw bad("is not an object");
+  for (const key of Object.keys(data)) if (key !== "skills" && key !== "features") throw bad(`has an unknown top-level key '${key}'`);
   for (const group of ["skills", "features"]) {
     const named = data[group];
     if (!named || typeof named !== "object" || Array.isArray(named)) throw bad(`needs a "${group}" object`);
@@ -138,13 +139,18 @@ function readConfig() {
   for (const [name, value] of Object.entries(data.on)) if (typeof value !== "boolean") throw badConfig(file, `has a non-boolean value for '${name}'`);
   return data.on;
 }
+// a symlink to an existing file keeps pointing at it: the temp folder and the rename happen next to the
+// real file, never at the link's own name
+const realFile = (file) => { try { return fs.lstatSync(file).isSymbolicLink() ? fs.realpathSync(file) : file; } catch { return file; } };
 function writeConfig(on) {
-  const file = configFile(), dir = path.dirname(file);
+  const file = configFile(), bytes = JSON.stringify({ version: 1, on }, null, 2) + "\n";
+  if (fs.existsSync(file) && text(file) === bytes) return; // nothing changed: leave the file alone
+  const target = realFile(file), dir = path.dirname(target);
   fs.mkdirSync(dir, { recursive: true });
   const temp = fs.mkdtempSync(path.join(dir, "config.json-")); // exclusive and unique: nothing can sit at its name
   try {
-    fs.writeFileSync(path.join(temp, "new"), JSON.stringify({ version: 1, on }, null, 2) + "\n");
-    fs.renameSync(path.join(temp, "new"), file); // a pull-time sync never reads half a file
+    fs.writeFileSync(path.join(temp, "new"), bytes);
+    fs.renameSync(path.join(temp, "new"), target); // a pull-time sync never reads half a file
   } finally { fs.rmSync(temp, { recursive: true, force: true }); }
 }
 
@@ -183,21 +189,15 @@ function settle(state, list, announce = false) {
   return state;
 }
 
-// ---- hooks: only a command naming this folder's hooks/<one of ours> is ours
+// ---- hooks: ours is only a command the adapter generates for this folder, compared whole
 const HOOK_FEATURE = { "git-guard.mjs": "git-guard", "format.mjs": "format", "usage.mjs": "usage", "routing.mjs": "coder" };
 const CODEX_HOOKS = ["git-guard.mjs", "routing.mjs"];
+const commandForm = (c) => { const s = String(c || "").trim().replace(/\\/g, "/"); return WIN ? s.toLowerCase() : s; };
+// the adapter writes exactly this, so a .custom, a --flag after it or a look-alike folder stays the user's
+const ourHookCommand = (file) => commandForm(`node "${FWD}/hooks/${file}"`);
 function hookFile(command) {
-  let c = String(command || "").replace(/\\/g, "/");
-  if (WIN) c = c.toLowerCase();
-  const prefix = (WIN ? FWD.toLowerCase() : FWD) + "/hooks/";
-  // the file name must end the command: a quote, whitespace or nothing may follow, so a .custom
-  // or a .bak copy is somebody else's hook
-  for (const file of Object.keys(HOOK_FEATURE))
-    for (let at = c.indexOf(prefix + file); at >= 0; at = c.indexOf(prefix + file, at + 1)) {
-      const next = c.charAt(at + prefix.length + file.length);
-      if (!next || next === '"' || next === "'" || /\s/.test(next)) return file;
-    }
-  return null;
+  const c = commandForm(command);
+  return Object.keys(HOOK_FEATURE).find((file) => c === ourHookCommand(file)) || null;
 }
 const hookFiles = (state) => new Set(Object.entries(HOOK_FEATURE).filter(([, item]) => state[item] === true).map(([file]) => file));
 
