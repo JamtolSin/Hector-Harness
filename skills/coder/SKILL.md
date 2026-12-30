@@ -101,7 +101,7 @@ Open: decisions the user must make
 
 ## Vibe worker selection
 
-For any code implementation, with or without a task contract. Without one, the approved outcome is the task: work on its existing branch and open PR, else on a new branch from the latest default branch, and finish with item 7. Of §0–§7 only §2, §4 and the report body in §6 apply, with the request in place of the contract. The global rules authorize it and name the exceptions (`rules/coder.md` in Hector-Harness, installed with this skill). Keep planning, review and final verification with the orchestrator (e.g. Astra or Opus). Workers never delegate again.
+For any code implementation, with or without a task contract. Without one, the approved outcome is the task: work on its existing branch and open PR, else on a new branch from the latest default branch, and finish with item 7. Of §0–§7, apply only §2's no-secrets rule, §4 and the report body in §6, with the request in place of the contract. Never work on the default branch. Respect any path limits in the request. The global rules authorize it and name the exceptions (`rules/coder.md` in Hector-Harness, installed with this skill). Keep planning, review and final verification with the orchestrator (e.g. Astra or Opus). Workers never delegate again.
 
 1. Before dispatch, choose a stable kind (`bugfix`, `feature`, `refactor`, `test`, `docs`) and base difficulty. Start at 1 and add one each for cross-module changes, uncertain diagnosis and compatibility or state risks. Keep the original base for feedback.
    - **Safety rule, permission or matching logic, or a design choice**: before any code, have one independent strong model attack the written rule with concrete cases. Put every case it finds into one task.
