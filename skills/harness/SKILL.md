@@ -61,13 +61,16 @@ The same `try` also links a "프로젝트 전용" skill (see `SKILL_LIST.md`) in
 ## Promote
 `node <HARNESS>/harness.mjs promote <name>` moves `lab/<name>` to `skills/<name>` and links it into every agent. Turn off its playgrounds first.
 
+## Turn a skill or feature on or off
+`node <HARNESS>/harness.mjs list` shows every item and its state; `on <name>` and `off <name>` change it on this machine only and keep the files. Use this when the user does not want an item but did not ask to delete it from the repo. When `off` refuses because other skills need the item, tell the user which ones.
+
 ## Remove a skill
 1. Confirm the name with the user. Deleting is permanent unless the skill was committed to git.
 2. If the skill was tried in projects, run `untry` for each of those projects first.
 3. `node <HARNESS>/harness.mjs remove <name>`. This deletes it from `skills/` or `lab/`, removes its sandbox and cleans up the global links.
 
 ## Keep SKILL_LIST.md current
-After add, promote or remove, update the row in `<HARNESS>/SKILL_LIST.md`: the `skills/` or `lab/` table, one row per skill, with its stage (구상, 구현, 리뷰, 테스트&검증, 회고, or 단계 밖), what it does and an example request (in `lab/`, its status instead). For an external skill, also update "출처". Then run `node --test` in HARNESS: it checks that the tables match the folders.
+After add, check the entry in `<HARNESS>/catalog.json` for a new `skills/` folder: a Korean one-line description, whether it is on for new users, and the skills it requires (`promote` and `remove` keep the entry themselves, with the description from the front matter). After add, promote or remove, update the row in `<HARNESS>/SKILL_LIST.md`: the `skills/` or `lab/` table, one row per skill, with its stage (구상, 구현, 리뷰, 테스트&검증, 회고, or 단계 밖), what it does and an example request (in `lab/`, its status instead). For an external skill, also update "출처". Then run `node --test` in HARNESS: it checks that the tables match the folders.
 
 ## Rules
 - Do not edit `harness.mjs` or the files outside the harness that it manages (`~/.claude/skills`, `~/.codex/AGENTS.md`, `settings.json`).

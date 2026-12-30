@@ -21,4 +21,4 @@ Output, one JSON line: `{"status": "ok" | "failed", "branch", "tier", "family", 
 
 `--shadow-judge` runs `LADDER_JUDGE_CMD` (reads the contract on stdin, prints `{"tier": N}`) and only records its answer.
 
-Design: SecondBrain `ideas/2026-12-16_claude-code_Decision_Model_승격사다리_라우팅.md`. Tests: `node --test lab/ladder` (real claude CLI: `LADDER_E2E=1`).
+Tests: `node --test lab/ladder` (real claude CLI: `LADDER_E2E=1`).

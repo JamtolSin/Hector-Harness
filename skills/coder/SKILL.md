@@ -1,6 +1,6 @@
 ---
 name: coder
-description: Route any code implementation (feature, bug fix, refactor, tests) to a Mistral Vibe worker model picked by difficulty (Mistral, DeepSeek, GLM), or to Codex or Claude while the Vibe limit is full. Also run delegated coding tasks from task contracts on work branches, up to a pull request with evidence. Never merges to the default branch. Alone, one task is one PR. Under an orchestrator, sub-agents push their task branch only and the orchestrator merges the branches into one integration branch and opens one PR per batch. Use for every coding request beyond a one-line edit, when given a task contract (`docs/tasks/<id>.md`, or a SecondBrain coder request), told "coder로 <task> 해줘", or when orchestrating several coding sub-agents.
+description: Route any code implementation (feature, bug fix, refactor, tests) to a Mistral Vibe worker model picked by difficulty (Mistral, DeepSeek, GLM), or to Codex or Claude while the Vibe limit is full. Also run delegated coding tasks from task contracts on work branches, up to a pull request with evidence. Never merges to the default branch. Alone, one task is one PR. Under an orchestrator, sub-agents push their task branch only and the orchestrator merges the branches into one integration branch and opens one PR per batch. Use for every coding request beyond a one-line edit, when given a task contract (`docs/tasks/<id>.md`), told "coder로 <task> 해줘", or when orchestrating several coding sub-agents.
 ---
 
 # Coder
@@ -74,7 +74,7 @@ Open: decisions the user must make
 - A shared change landed on the integration branch: `git merge` it into the task branch. No rebase.
 
 ### 6.3 Both
-- The task came from the SecondBrain vault and `$SECONDBRAIN_VAULT` points to it: also follow `agents/coder/AGENT.md` there (result note, runs, retro). Otherwise the PR (or the batch PR) is the only output; say so.
+- The PR (or the batch PR) is the only output; say so.
 - After a correction from the user, or the project's last task: run the `retro` skill.
 
 ## 7. Orchestrator
@@ -99,7 +99,7 @@ Open: decisions the user must make
 
 ## Vibe worker selection
 
-For any code implementation, with or without a task contract. Without one, skip §0–§7: no branch or PR is implied. Global `AGENTS.md` authorizes it and names the exceptions. Keep planning, review and final verification with the orchestrator (e.g. Astra or Opus). Workers never delegate again.
+For any code implementation, with or without a task contract. Without one, skip §0–§7: no branch or PR is implied. The global rules authorize it and name the exceptions (`rules/coder.md` in Hector-Harness, installed with this skill). Keep planning, review and final verification with the orchestrator (e.g. Astra or Opus). Workers never delegate again.
 
 1. Before dispatch, choose a stable kind (`bugfix`, `feature`, `refactor`, `test`, `docs`) and base difficulty. Start at 1 and add one each for cross-module changes, uncertain diagnosis and compatibility or state risks. Keep the original base for feedback.
    - **Safety rule, permission or matching logic, or a design choice**: before any code, have one independent strong model attack the written rule with concrete cases. Put every case it finds into one task.
