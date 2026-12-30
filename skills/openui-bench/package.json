@@ -1,0 +1,20 @@
+{
+  "name": "openui-bench",
+  "private": true,
+  "type": "module",
+  "description": "openui-lang vs JSON 화면 생성 비교 시험 (이슈 #32)",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "selftest": "node selftest.mjs",
+    "bench": "node bench.mjs"
+  },
+  "dependencies": {
+    "@openuidev/lang-core": "1.4.3",
+    "jsdom": "27.0.0",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "zod": "4.6.7"
+  }
+}
